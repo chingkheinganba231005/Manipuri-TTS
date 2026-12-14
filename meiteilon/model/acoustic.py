@@ -1,4 +1,4 @@
-"""MeiTone-Flow v3: the full acoustic model.
+"""MeiteiLon TTS: the full acoustic model.
 
     tokens ──► factorized embedding ──► Conformer encoder (+ speaker/style) ──► h, mu
                                                 │
@@ -65,7 +65,7 @@ class DurationPredictor(nn.Module):
         return self.out(x).squeeze(-1) * x_mask
 
 
-class MeiToneFlow(nn.Module):
+class MeiteiLonModel(nn.Module):
     def __init__(self, cfg: ModelConfig, n_symbols: int, n_roles: int, n_speakers: int, n_styles: int):
         super().__init__()
         self.cfg = cfg

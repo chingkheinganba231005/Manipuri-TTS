@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-CHECKPOINT_FORMAT = "meitone-flow-v3"
+CHECKPOINT_FORMAT = "meiteilon-tts-1"
 META_STATS_KEYS = ("mel_mean", "mel_std", "f0", "speakers", "styles", "emotional_styles", "f0_method")
 
 
@@ -112,8 +112,8 @@ def check_vocabulary(meta: dict) -> None:
 
 
 def build_model(cfg, meta: dict):
-    from .model.meitone_flow import MeiToneFlow
-    return MeiToneFlow(cfg.model, len(meta["symbols"]), len(meta["roles"]), len(meta["speakers"]),
+    from .model.acoustic import MeiteiLonModel
+    return MeiteiLonModel(cfg.model, len(meta["symbols"]), len(meta["roles"]), len(meta["speakers"]),
                        len(meta["styles"]))
 
 

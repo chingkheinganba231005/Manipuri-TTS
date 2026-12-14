@@ -1,10 +1,10 @@
 import numpy as np
 import pytest
 
-from meitone.frontend.normalize import normalize_text
-from meitone.frontend.numbers import cardinal, expand_numbers
-from meitone.frontend.syllabify import normalize_word, syllabify_word
-from meitone.frontend.tokenizer import (
+from meiteilon.frontend.normalize import normalize_text
+from meiteilon.frontend.numbers import cardinal, expand_numbers
+from meiteilon.frontend.syllabify import normalize_word, syllabify_word
+from meiteilon.frontend.tokenizer import (
     BOS, EOS, PAD, R_CODA, R_GLIDE, R_NUCLEUS, R_ONSET, UNK, WB, Tokenizer,
 )
 

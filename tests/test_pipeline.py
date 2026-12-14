@@ -19,13 +19,13 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from meitone.audio import MelConfig
-from meitone.config import load_config
-from meitone.data import prepare_rasa
-from meitone.synthesize import MeiToneTTS
-from meitone.tone import discover
-from meitone.train import train
-from meitone.utils import load_checkpoint, load_model
+from meiteilon.audio import MelConfig
+from meiteilon.config import load_config
+from meiteilon.data import prepare_rasa
+from meiteilon.synthesize import MeiteiLonTTS
+from meiteilon.tone import discover
+from meiteilon.train import train
+from meiteilon.utils import load_checkpoint, load_model
 
 from .fake_rasa import make_fake_rasa
 
@@ -140,7 +140,7 @@ def test_full_model_trains_with_tones(full: Path):
 
 
 def test_synthesize_and_export(full: Path, tmp_path: Path):
-    tts = MeiToneTTS(full / "last.pt", vocoder="none", device="cpu")
+    tts = MeiteiLonTTS(full / "last.pt", vocoder="none", device="cpu")
     wav, sr, details = tts("ꯑꯩ ꯌꯨꯝꯗ ꯆꯠꯂꯤ꯫ ꯅꯪ ꯀꯗꯥꯏꯗ ꯆꯠꯂꯤꯕꯒꯦ?", n_steps=2, return_details=True)
     assert wav is None and sr == MelConfig().sample_rate
     assert len(details["mels"]) == 2  # two sentences

@@ -1,8 +1,8 @@
 """Objective evaluation on held-out recordings.
 
-    python -m meitone.evaluate --ckpt runs/E_full/best.pt --data_dir data/rasa_mni --out eval/E_full \
+    python -m meiteilon.evaluate --ckpt runs/E_full/best.pt --data_dir data/rasa_mni --out eval/E_full \
         --tone_model runs/tones/tone_model.pkl --max_utts 300
-    python -m meitone.evaluate --system recording --ckpt runs/B_parser/last.pt ...   # vocoder upper bound
+    python -m meiteilon.evaluate --system recording --ckpt runs/B_parser/last.pt ...   # vocoder upper bound
 
 Modes
   tf    (default) durations come from aligning the recording (MAS), so the
@@ -112,7 +112,7 @@ def main() -> None:
     ap.add_argument("--system", choices=["model", "recording"], default="model")
     ap.add_argument("--mode", choices=["tf", "free"], default="tf")
     ap.add_argument("--max_utts", type=int, default=300)
-    ap.add_argument("--tone_model", default=None, help="tone_model.pkl from meitone.tone.discover")
+    ap.add_argument("--tone_model", default=None, help="tone_model.pkl from meiteilon.tone.discover")
     ap.add_argument("--vocoder", default="nvidia/bigvgan_v2_24khz_100band_256x")
     ap.add_argument("--vocoder_generator", default=None)
     ap.add_argument("--steps", type=int, default=32)

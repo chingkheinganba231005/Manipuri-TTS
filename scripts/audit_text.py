@@ -26,10 +26,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from meitone.frontend import charset as cs  # noqa: E402
-from meitone.frontend.normalize import normalize_text  # noqa: E402
-from meitone.frontend.numbers import NUMBER_WORDS_NEED_REVIEW, expand_numbers  # noqa: E402
-from meitone.frontend.syllabify import normalize_word, syllabify_word  # noqa: E402
+from meiteilon.frontend import charset as cs  # noqa: E402
+from meiteilon.frontend.normalize import normalize_text  # noqa: E402
+from meiteilon.frontend.numbers import NUMBER_WORDS_NEED_REVIEW, expand_numbers  # noqa: E402
+from meiteilon.frontend.syllabify import normalize_word, syllabify_word  # noqa: E402
 
 NUMBER_RE = re.compile(r"[0-9꯰-꯹][0-9꯰-꯹,.]*")
 

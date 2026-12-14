@@ -1,6 +1,6 @@
 """Download and preprocess the Manipuri part of ai4bharat/Rasa.
 
-    python -m meitone.data.prepare_rasa --out /content/data/rasa_mni --workers 12
+    python -m meiteilon.data.prepare_rasa --out /content/data/rasa_mni --workers 12
 
 Steps
   1. Download Manipuri/*.parquet from the Hugging Face Hub (gated: accept the

@@ -11,7 +11,7 @@ dist/
 *.nbc
 
 # data, runs and outputs (large; keep them on Drive or local disk).
-# Anchored with "/" so the meitone/data package is not ignored.
+# Anchored with "/" so the meiteilon/data package is not ignored.
 /data/
 /runs/
 /eval/

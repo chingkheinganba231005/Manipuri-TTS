@@ -2,7 +2,7 @@ import itertools
 
 import torch
 
-from meitone.model.mas import generate_path, maximum_path
+from meiteilon.model.mas import generate_path, maximum_path
 
 
 def brute_force_best(value, n, t):

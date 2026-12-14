@@ -1,4 +1,4 @@
-# MeiTone-Flow v3: architecture and training pipeline
+# MeiteiLon TTS: architecture and training pipeline
 
 A text-to-speech system for Manipuri (Meitei) written in Meitei Mayek, built to
 read the script natively and to model the language's syllable tones.
@@ -16,7 +16,7 @@ the Rasa paper wherever models or samples are published.
 | Splits | train 23,484 / test 2,611 utterances |
 | Styles | neutral reading (book, news, Wikipedia...), conversation, commands, names, and the six Ekman emotions |
 
-Preparation (`meitone.data.prepare_rasa`):
+Preparation (`meiteilon.data.prepare_rasa`):
 
 * resample to 24 kHz (soxr, high quality); trim leading and trailing silence
   only, keeping 80 ms; internal pauses stay, because they carry phrasing;
@@ -69,7 +69,7 @@ Full model (variant E): 42.2 M parameters (encoder 9.2 M, duration predictor
 
 ## 3. Components
 
-### 3.1 Text frontend (`meitone/frontend/`)
+### 3.1 Text frontend (`meiteilon/frontend/`)
 
 Meitei Mayek is an abugida: consonant letters carry an inherent vowel /ə/,
 vowel signs replace it, Lonsum letters write syllable-final consonants, and
@@ -115,7 +115,7 @@ learned with the model, so no external aligner, lexicon or phone set is
 needed. The duration predictor (two convolutions) learns the log durations
 from MAS without gradients flowing back into the encoder.
 
-### 3.3 Syllable prosody (`meitone/model/prosody.py`)
+### 3.3 Syllable prosody (`meiteilon/model/prosody.py`)
 
 Tone in Manipuri belongs to the syllable, and its pitch is carried by the
 rhyme (nucleus, off-glide, coda). From the token durations every syllable's
@@ -141,7 +141,7 @@ prosody module predicts.
   the decoder's conditioning. During training the decoder sees the recording's
   contour in exactly this form, so training and inference inputs match.
 
-### 3.4 Mel decoder (`meitone/model/decoder.py`)
+### 3.4 Mel decoder (`meiteilon/model/decoder.py`)
 
 Optimal-transport conditional flow matching (Lipman et al. 2023; Matcha-TTS):
 the decoder learns the velocity that moves Gaussian noise to the mel along
@@ -151,7 +151,7 @@ with self-attention after every second block; time and speaker/style
 condition every block through adaptive LayerNorm. Synthesis integrates the
 learned ODE in 32 Euler steps (or fewer with the midpoint solver).
 
-### 3.5 Vocoder (`meitone/vocoder.py`)
+### 3.5 Vocoder (`meiteilon/vocoder.py`)
 
 NVIDIA BigVGAN-v2, 24 kHz, 100 bands, 256× upsampling (MIT license), loaded
 from its Hugging Face repository. Resynthesis through our mel function
@@ -193,7 +193,7 @@ samples and export.
 
 C, D and E start from B's weights. A is optional when compute is short.
 
-## 5. Pseudo-tone discovery (`meitone/tone/`)
+## 5. Pseudo-tone discovery (`meiteilon/tone/`)
 
 Written Meitei Mayek does not mark tone (Lum Iyek is rare and inconsistently
 used), so tone labels are discovered from the recordings:
@@ -241,24 +241,24 @@ this test.
 
 | stage | command | output |
 |---|---|---|
-| 0. data | `python -m meitone.data.prepare_rasa --out data/rasa_mni` | wavs, mels, F0, manifests, stats |
+| 0. data | `python -m meiteilon.data.prepare_rasa --out data/rasa_mni` | wavs, mels, F0, manifests, stats |
 | 0b. text check | `python scripts/audit_text.py --manifest data/rasa_mni/train.jsonl --out audit/` | review sheets for native speakers |
-| 0c. vocoder check | `python -m meitone.vocoder --data_dir data/rasa_mni --out resynth/` | resynthesized recordings |
-| 1. baseline | `python -m meitone.train --config configs/B_parser.yaml` | `runs/B_parser/` |
-| (1b. ablation A) | `python -m meitone.train --config configs/A_char.yaml` | `runs/A_char/` |
-| 2. tones | `python -m meitone.tone.discover --ckpt runs/B_parser/last.pt --data_dir data/rasa_mni --out runs/tones` | labels, report, lexicon |
-| 3. prosody models | `python -m meitone.train --config configs/E_full.yaml` (and C, D) | `runs/E_full/` |
+| 0c. vocoder check | `python -m meiteilon.vocoder --data_dir data/rasa_mni --out resynth/` | resynthesized recordings |
+| 1. baseline | `python -m meiteilon.train --config configs/B_parser.yaml` | `runs/B_parser/` |
+| (1b. ablation A) | `python -m meiteilon.train --config configs/A_char.yaml` | `runs/A_char/` |
+| 2. tones | `python -m meiteilon.tone.discover --ckpt runs/B_parser/last.pt --data_dir data/rasa_mni --out runs/tones` | labels, report, lexicon |
+| 3. prosody models | `python -m meiteilon.train --config configs/E_full.yaml` (and C, D) | `runs/E_full/` |
 | 4. vocoder (optional) | `python scripts/prepare_bigvgan_finetune.py ...` (recordings, then GTA mels with `--init_from`), then BigVGAN's `train.py` beside `scripts/prune_checkpoints.py` | fine-tuned generator |
-| 5. evaluation | `python -m meitone.evaluate ...`, `python scripts/mos_kit.py make ...` | metrics, listening test |
-| use | `python -m meitone.synthesize --ckpt runs/E_full/best.pt --text "..."` | wav |
+| 5. evaluation | `python -m meiteilon.evaluate ...`, `python scripts/mos_kit.py make ...` | metrics, listening test |
+| use | `python -m meiteilon.synthesize --ckpt runs/E_full/best.pt --text "..."` | wav |
 
 Every training run resumes from `last.pt`, so the same command continues
-after a Colab disconnect. `notebooks/MeiTone_Flow_v3_Colab.ipynb` runs the
+after a Colab disconnect. `notebooks/MeiteiLon_TTS_Colab.ipynb` runs the
 whole sequence.
 
 ## 7. Evaluation
 
-Objective (`meitone.evaluate`, test split, 300 sentences):
+Objective (`meiteilon.evaluate`, test split, 300 sentences):
 
 * **teacher-forced timing** (`--mode tf`): synthesis uses the recording's
   durations, so frames line up and pitch can be compared directly: F0 RMSE in
@@ -303,7 +303,7 @@ so more steps may be needed.
   words, but loanwords and names may drop it: ꯃꯅꯤꯄꯨꯔ is parsed
   `ma.ni.pu.ra`, and the model must learn the shortened vowel from audio.
   Number words also need confirmation (`NUMBER_WORDS_NEED_REVIEW` in
-  `meitone/frontend/numbers.py`). `scripts/audit_text.py` writes the review
+  `meiteilon/frontend/numbers.py`). `scripts/audit_text.py` writes the review
   sheets.
 * **Two voices.** The model speaks as the two Rasa speakers; it does not clone
   voices.

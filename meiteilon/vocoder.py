@@ -1,6 +1,6 @@
 """BigVGAN-v2 vocoder (NVIDIA, MIT license): pretrained or fine-tuned on Rasa.
 
-    from meitone.vocoder import Vocoder
+    from meiteilon.vocoder import Vocoder
     voc = Vocoder()                                  # nvidia/bigvgan_v2_24khz_100band_256x
     voc = Vocoder(generator="exp/bigvgan_mni/g_05010000")  # a fine-tuned generator
     wav = voc(log_mel)                               # [B, 100, T] natural-log mel -> [B, T*256]
@@ -9,11 +9,11 @@ The model code ships inside the Hugging Face repository next to the weights.
 It is imported from that folder; its config and generator weights are read
 directly (not through the hub mixin), so the loader does not depend on the
 installed huggingface_hub version. The mel settings in the vocoder's config
-are checked against meitone.audio.MelConfig: a mismatch would make silent
+are checked against meiteilon.audio.MelConfig: a mismatch would make silent
 garbage, so it is an error.
 
 Resynthesis check (vocode ground-truth mels, listen before training anything):
-    python -m meitone.vocoder --data_dir data/rasa_mni --split val --n 8 --out resynth/
+    python -m meiteilon.vocoder --data_dir data/rasa_mni --split val --n 8 --out resynth/
 """
 
 from __future__ import annotations

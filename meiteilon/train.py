@@ -1,7 +1,7 @@
-"""Train MeiTone-Flow.
+"""Train MeiteiLon TTS.
 
-    python -m meitone.train --config configs/B_parser.yaml \
-        --set train.data_dir=/content/data/rasa_mni train.out_dir=/content/drive/MyDrive/meitone/B_parser
+    python -m meiteilon.train --config configs/B_parser.yaml \
+        --set train.data_dir=/content/data/rasa_mni train.out_dir=/content/drive/MyDrive/meiteilon/B_parser
 
 Training resumes from <out_dir>/last.pt whenever it exists, so the same command
 continues a run after a Colab disconnect. `train.init_from` warm-starts a new
@@ -270,7 +270,7 @@ def train(cfg: Config, device: str | None = None) -> Path:
           f"train {len(train_set)} utts / {len(sampler)} batches | val {len(val_set)} utts")
 
     def save(final: bool = False) -> None:
-        state = {"format": "meitone-flow-v3", "model": model.state_dict(), "ema": ema.state_dict(),
+        state = {"format": "meiteilon-tts-1", "model": model.state_dict(), "ema": ema.state_dict(),
                  "optimizer": opt.state_dict(), "scheduler": sched.state_dict(), "scaler": scaler.state_dict(),
                  "step": step, "epoch": epoch, "best": best, "config": cfg.to_dict(), "meta": meta}
         save_checkpoint(last, state)

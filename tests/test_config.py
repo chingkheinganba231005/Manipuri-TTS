@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from meitone.config import load_config
+from meiteilon.config import load_config
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ROOT / "configs"

@@ -45,7 +45,7 @@ class ModelConfig:
 class TrainConfig:
     data_dir: str = "data/rasa_mni"
     out_dir: str = "runs/exp"
-    tone_labels: str | None = None     # tone_labels.json from meitone.tone.discover
+    tone_labels: str | None = None     # tone_labels.json from meiteilon.tone.discover
     init_from: str | None = None       # warm start (non-strict) from another checkpoint
     max_frames_per_batch: int = 32000
     max_steps: int = 300_000

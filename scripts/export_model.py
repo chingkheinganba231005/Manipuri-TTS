@@ -1,9 +1,9 @@
 """Export a small inference checkpoint (averaged weights + config + metadata).
 
-    python scripts/export_model.py runs/E_full/last.pt meitone_E.pt
+    python scripts/export_model.py runs/E_full/last.pt meiteilon_E.pt
 
 The result is about a quarter of last.pt (no optimizer state, no raw weights)
-and loads with meitone.synthesize / meitone.utils.load_model.
+and loads with meiteilon.synthesize / meiteilon.utils.load_model.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from meitone.utils import inference_state, load_checkpoint, load_model, save_checkpoint  # noqa: E402
+from meiteilon.utils import inference_state, load_checkpoint, load_model, save_checkpoint  # noqa: E402
 
 
 def main() -> None:

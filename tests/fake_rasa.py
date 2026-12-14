@@ -46,7 +46,7 @@ def _formant_filter(x: np.ndarray, freqs: tuple, sr: int) -> np.ndarray:
 
 
 def render(text: str, speaker: str, style: str, rng: random.Random) -> np.ndarray:
-    from meitone.frontend.tokenizer import Tokenizer
+    from meiteilon.frontend.tokenizer import Tokenizer
     ts = Tokenizer("parser")(text)
     base = 210.0 if speaker == "F" else 115.0
     if style == "ANGER":

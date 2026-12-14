@@ -1,11 +1,11 @@
 import pytest
 import torch
 
-from meitone.config import ModelConfig
-from meitone.data.dataset import collate
-from meitone.frontend.tokenizer import ROLES, Tokenizer
-from meitone.model.meitone_flow import MeiToneFlow
-from meitone.model.prosody import render_contour, rhyme_spans, sample_contour, syllable_assignment
+from meiteilon.config import ModelConfig
+from meiteilon.data.dataset import collate
+from meiteilon.frontend.tokenizer import ROLES, Tokenizer
+from meiteilon.model.acoustic import MeiteiLonModel
+from meiteilon.model.prosody import render_contour, rhyme_spans, sample_contour, syllable_assignment
 
 TEXTS = ["ꯃꯅꯤꯄꯨꯔꯗꯥ ꯌꯨꯝ ꯂꯩ꯫", "ꯑꯩ ꯂꯥꯛꯀꯅꯤ, ꯅꯪ ꯂꯥꯛꯀꯗ꯭ꯔꯥ?", "ꯂꯥꯏ ꯀꯧꯏ꯫"]
 
@@ -44,7 +44,7 @@ def test_forward_backward_and_synthesis(variant):
     torch.manual_seed(0)
     cfg = tiny_cfg(**variant)
     tok = Tokenizer(cfg.tokenizer)
-    model = MeiToneFlow(cfg, tok.n_symbols, len(ROLES), n_speakers=2, n_styles=3)
+    model = MeiteiLonModel(cfg, tok.n_symbols, len(ROLES), n_speakers=2, n_styles=3)
     batch = make_batch(tok, cfg.n_mels, tones=cfg.n_tones > 0)
     losses = model(batch, mas_backend="numba")
     for k in ("dur", "prior", "cfm", "total"):

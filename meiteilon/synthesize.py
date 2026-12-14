@@ -1,13 +1,13 @@
 """Text-to-speech inference for Meitei Mayek text.
 
-    python -m meitone.synthesize --ckpt runs/E_full/best.pt --text "ꯑꯩ ꯃꯅꯤꯄꯨꯔꯗꯒꯤ ꯂꯥꯛꯂꯤ꯫" --out hello.wav
-    python -m meitone.synthesize --ckpt runs/E_full/best.pt --text_file lines.txt --out_dir wavs/ --speaker M
-    python -m meitone.synthesize --ckpt runs/E_full/best.pt --list        # speakers and styles
-    python -m meitone.synthesize --ckpt runs/E_full/best.pt --text "..." --explain   # syllables, tones, durations
+    python -m meiteilon.synthesize --ckpt runs/E_full/best.pt --text "ꯑꯩ ꯃꯅꯤꯄꯨꯔꯗꯒꯤ ꯂꯥꯛꯂꯤ꯫" --out hello.wav
+    python -m meiteilon.synthesize --ckpt runs/E_full/best.pt --text_file lines.txt --out_dir wavs/ --speaker M
+    python -m meiteilon.synthesize --ckpt runs/E_full/best.pt --list        # speakers and styles
+    python -m meiteilon.synthesize --ckpt runs/E_full/best.pt --text "..." --explain   # syllables, tones, durations
 
 From Python:
-    from meitone.synthesize import MeiToneTTS
-    tts = MeiToneTTS("runs/E_full/best.pt")
+    from meiteilon.synthesize import MeiteiLonTTS
+    tts = MeiteiLonTTS("runs/E_full/best.pt")
     wav, sr = tts("ꯑꯩ ꯃꯅꯤꯄꯨꯔꯗꯒꯤ ꯂꯥꯛꯂꯤ꯫", speaker="F", style="NEWS")
 
 Long input is split into sentences at sentence-final punctuation (and very long
@@ -64,7 +64,7 @@ def split_sentences(norm: NormalizedText, max_words: int = MAX_WORDS) -> list[tu
     return out
 
 
-class MeiToneTTS:
+class MeiteiLonTTS:
     def __init__(self, checkpoint: str | Path, vocoder: str | None = "nvidia/bigvgan_v2_24khz_100band_256x",
                  vocoder_generator: str | None = None, device: str | None = None):
         self.device = torch.device(device) if device else default_device()
@@ -206,7 +206,7 @@ def main() -> None:
     args = ap.parse_args()
 
     if args.list or args.explain:
-        tts = MeiToneTTS(args.ckpt, vocoder=None, device=args.device)
+        tts = MeiteiLonTTS(args.ckpt, vocoder=None, device=args.device)
         if args.list:
             print("speakers:", tts.speakers, "(default", tts.default_speaker + ")")
             print("styles:", tts.styles, "(default", tts.default_style + ")")
@@ -215,7 +215,7 @@ def main() -> None:
         return
 
     import soundfile as sf
-    tts = MeiToneTTS(args.ckpt, args.vocoder, args.vocoder_generator, args.device)
+    tts = MeiteiLonTTS(args.ckpt, args.vocoder, args.vocoder_generator, args.device)
     kw = dict(speaker=args.speaker, style=args.style, length_scale=args.length_scale, n_steps=args.steps,
               temperature=args.temperature, prosody_temperature=args.prosody_temperature, seed=args.seed,
               solver=args.solver)

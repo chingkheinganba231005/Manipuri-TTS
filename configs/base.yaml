@@ -1,4 +1,4 @@
-# MeiTone-Flow v3: settings shared by every variant. Variants inherit this file
+# MeiteiLon TTS: settings shared by every variant. Variants inherit this file
 # and change only what they test. Paths are relative to the repository root.
 model:
   tokenizer: parser          # script-native syllable parser ("char" only for ablation A)

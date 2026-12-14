@@ -1,6 +1,6 @@
 """Pseudo-tone discovery: label every syllable of the corpus with a pitch class.
 
-    python -m meitone.tone.discover --ckpt runs/B_parser/last.pt --data_dir data/rasa_mni --out runs/tones
+    python -m meiteilon.tone.discover --ckpt runs/B_parser/last.pt --data_dir data/rasa_mni --out runs/tones
 
 Manipuri is described as having two lexical tones, usually called level and
 falling, but nothing in written Meitei Mayek marks them (Lum Iyek is rare and
@@ -10,7 +10,7 @@ often misused). The labels are therefore discovered from the recordings:
   2. Sample a P-point log-F0 contour over each rhyme, in semitones relative to
      the speaker, and remove each phrase's declination line.
   3. Describe each syllable by height, slope, curvature and height relative to
-     its neighbours (meitone.tone.features).
+     its neighbours (meiteilon.tone.features).
   4. Fit a Gaussian mixture on syllables from neutral styles that are not
      phrase-final: emotion and boundary tones would otherwise dominate. BIC for
      K = 1..5 is reported; K defaults to 2. Clusters are ordered by slope, so
