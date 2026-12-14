@@ -1,0 +1,9 @@
+# Ablation A: one token per Meitei Mayek character, no role features, no prosody
+# module. Answers "does the syllable parser matter?" when compared with B.
+inherit: base.yaml
+model:
+  tokenizer: char
+  use_roles: false
+  prosody: none
+train:
+  out_dir: runs/A_char

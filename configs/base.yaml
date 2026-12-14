@@ -1,0 +1,52 @@
+# MeiTone-Flow v3: settings shared by every variant. Variants inherit this file
+# and change only what they test. Paths are relative to the repository root.
+model:
+  tokenizer: parser          # script-native syllable parser ("char" only for ablation A)
+  use_roles: true            # factorized role / syllable-position / Lum Iyek embeddings
+  d_model: 256
+  enc_layers: 6
+  enc_heads: 4
+  enc_kernel: 15
+  dropout: 0.1
+  dur_filter: 256
+  dur_kernel: 3
+  prosody: none              # none | regression | flow
+  n_points: 4                # log-F0 points per rhyme
+  n_tones: 0                 # 2 = level / falling pseudo-tones from tone discovery
+  prosody_context_layers: 2
+  prosody_flow_layers: 3
+  min_voiced_ratio: 0.5
+  cond_dim: 256
+  dec_dim: 384
+  dec_blocks: 10
+  dec_heads: 6
+  dec_attn_every: 2
+  dec_kernel: 7
+  n_mels: 100                # BigVGAN-v2 24 kHz / 100 bands
+  sigma_min: 1.0e-4
+  w_dur: 1.0
+  w_prior: 1.0
+  w_cfm: 1.0
+  w_prosody: 1.0
+  w_tone: 0.3
+
+train:
+  data_dir: data/rasa_mni
+  max_frames_per_batch: 32000   # ~340 s of audio per step; lower it if the GPU runs out of memory
+  max_steps: 150000
+  lr: 2.0e-4
+  min_lr_ratio: 0.1
+  warmup_steps: 2000
+  weight_decay: 0.01
+  grad_clip: 1.0
+  ema_decay: 0.9999
+  precision: bf16               # falls back to fp16 on GPUs without bf16 (T4)
+  num_workers: 4
+  log_every: 50
+  val_every: 2000
+  save_every: 2000
+  keep_last: 3
+  synth_every: 10000
+  n_synth: 4
+  seed: 1234
+  mas_backend: auto

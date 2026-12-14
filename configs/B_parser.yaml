@@ -1,0 +1,7 @@
+# B: syllable-parser input, no explicit prosody. The baseline, and the aligner
+# used for tone discovery. Train this first.
+inherit: base.yaml
+model:
+  prosody: none
+train:
+  out_dir: runs/B_parser

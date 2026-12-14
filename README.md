@@ -1,0 +1,115 @@
+# MeiTone-Flow: text-to-speech for Manipuri in Meitei Mayek
+
+MeiTone-Flow reads Meitei Mayek natively and models Manipuri's syllable tones. It is trained on the
+Manipuri part of [ai4bharat/Rasa](https://huggingface.co/datasets/ai4bharat/Rasa) (two speakers,
+about 51 hours of studio recordings, neutral and emotional styles).
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/chingkheinganba231005/Manipuri-TTS/blob/main/notebooks/MeiTone_Flow_v3_Colab.ipynb)
+
+* **Script-native frontend.** A syllable parser for the abugida: inherent vowel, vowel signs, Lonsum
+  codas, Apun Iyek clusters, off-glides and Lum Iyek. Text normalization covers numbers and
+  punctuation. One token per sound, with factorized role features.
+* **Learned alignment.** Monotonic Alignment Search plus a duration predictor, so no external
+  aligner or lexicon is needed.
+* **Syllable prosody.** Each syllable's rhyme pitch contour is predicted explicitly, by regression or
+  by a flow-matching model. Optional pseudo-tones are discovered from the recordings and checked for
+  lexical consistency.
+* **Flow-matching mel decoder.** ConvNeXt blocks with attention, conditioned on the pitch contour.
+* **Vocoder.** [BigVGAN-v2](https://github.com/NVIDIA/BigVGAN) (24 kHz, 100 bands), optionally
+  fine-tuned on Rasa.
+
+The design, the pipeline and the evaluation plan are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+What changed from the v2 prototype is in [docs/REVIEW_v2.md](docs/REVIEW_v2.md).
+
+## Status
+
+Every stage runs end to end and is tested on a small synthetic corpus with the Rasa layout
+(`tests/fake_rasa.py`). The models have not been trained on Rasa yet.
+
+## Quick start
+
+Colab: open the notebook above. It covers setup, data, all training runs, evaluation, vocoder
+fine-tuning and a listening test, and every run resumes after a disconnect.
+
+Local or another GPU machine (Python 3.10 or newer):
+
+```bash
+pip install -e .            # add [world] for the WORLD F0 trackers, [dev] for the tests
+
+# 1. data: accept the dataset terms on Hugging Face once, then
+export HF_TOKEN=hf_...      # a read token
+python -m meitone.data.prepare_rasa --out data/rasa_mni
+
+# 2. baseline B (syllable parser, no explicit prosody), also the aligner for step 3
+python -m meitone.train --config configs/B_parser.yaml
+
+# 3. pseudo-tone discovery: read runs/tones/tone_report.md before using the labels
+python -m meitone.tone.discover --ckpt runs/B_parser/last.pt --data_dir data/rasa_mni --out runs/tones
+
+# 4. full model E (prosody flow + pseudo-tones), starting from B
+python -m meitone.train --config configs/E_full.yaml
+#    without tones:  --set model.n_tones=0 train.tone_labels=null
+
+# 5. speak
+python -m meitone.synthesize --ckpt runs/E_full/best.pt --text "ꯃꯅꯤꯄꯨꯔ ꯑꯁꯤ ꯑꯐꯕ ꯂꯩꯕꯥꯛ ꯑꯃꯅꯤ꯫" --out hello.wav
+```
+
+Any config value can be overridden: `--set train.max_frames_per_batch=20000 train.lr=1e-4`. A tiny
+model for checking the pipeline: add `configs/debug_tiny.yaml` after the variant's config.
+
+From Python:
+
+```python
+from meitone.synthesize import MeiToneTTS
+
+tts = MeiToneTTS("runs/E_full/best.pt")
+wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", speaker="M")   # style=...: one of tts.styles
+print(tts.explain("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫"))   # parse, pseudo-tones and durations per syllable
+```
+
+## Other tools
+
+| | |
+|---|---|
+| `python -m meitone.evaluate` | objective metrics on the test split (F0, voicing, mel distortion, contour error, tone accuracy) |
+| `python -m meitone.vocoder` | resynthesize recordings to check the vocoder |
+| `scripts/audit_text.py` | review sheets for native speakers (parses, number words, loanwords) |
+| `scripts/prepare_bigvgan_finetune.py` | set up BigVGAN fine-tuning (recordings, then ground-truth-aligned mels) |
+| `scripts/prune_checkpoints.py` | keep only the newest BigVGAN checkpoints while it trains |
+| `scripts/export_model.py` | small inference checkpoint |
+| `scripts/mos_kit.py` | blind listening test (MOS) as one HTML page, and its scoring |
+
+## Layout
+
+```
+meitone/
+  frontend/     normalizer, numbers, syllable parser, tokenizer
+  data/         Rasa preparation, dataset and batching
+  model/        encoder, alignment, syllable prosody, flow-matching decoder
+  tone/         pseudo-tone features and discovery
+  train.py  synthesize.py  evaluate.py  vocoder.py  config.py  audio.py  utils.py
+configs/        B_parser (baseline), A/C/D ablations, E_full, debug_tiny
+scripts/        text audit, vocoder fine-tuning, export, listening test
+notebooks/      Colab notebook
+tests/          unit tests and an end-to-end pipeline test on synthetic data
+```
+
+## Tests
+
+```bash
+pytest                    # everything, under a minute on a CPU
+pytest -m "not slow"      # without the end-to-end pipeline test
+```
+
+## Needs native-speaker review
+
+* Number words (`NUMBER_WORDS_NEED_REVIEW` in `meitone/frontend/numbers.py`).
+* Loanwords and names where the inherent vowel is not pronounced: ꯃꯅꯤꯄꯨꯔ is parsed `ma.ni.pu.ra`.
+* The discovered tone classes (`tone_lexicon.tsv` from tone discovery).
+
+`scripts/audit_text.py` writes the review sheets.
+
+## Data and credits
+
+Rasa is released by AI4Bharat under CC-BY-4.0: credit AI4Bharat and the Rasa paper wherever models
+or audio trained on it are shared. BigVGAN is by NVIDIA (MIT license).

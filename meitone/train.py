@@ -1,0 +1,367 @@
+"""Train MeiTone-Flow.
+
+    python -m meitone.train --config configs/B_parser.yaml \
+        --set train.data_dir=/content/data/rasa_mni train.out_dir=/content/drive/MyDrive/meitone/B_parser
+
+Training resumes from <out_dir>/last.pt whenever it exists, so the same command
+continues a run after a Colab disconnect. `train.init_from` warm-starts a new
+run from another checkpoint (matching parameters only), e.g. E from B.
+
+Files in <out_dir>:
+    config.yaml        the resolved configuration
+    last.pt            full state (model, EMA, optimizer, schedule, step)
+    best.pt            EMA weights with the lowest validation loss
+    step_XXXXXXX.pt    EMA weights every save_every steps (the last keep_last)
+    log.jsonl          training and validation metrics; TensorBoard logs in tb/
+    samples/           mels, plots and audio of validation sentences
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import time
+from collections import defaultdict
+from contextlib import nullcontext
+from pathlib import Path
+
+import torch
+import yaml
+from torch.utils.data import DataLoader
+
+from .audio import MelConfig
+from .config import Config, load_config
+from .data.dataset import FrameBudgetSampler, TTSDataset, collate, to_device
+from .frontend.tokenizer import Tokenizer
+from .utils import (EMA, build_model, default_device, denormalize_mel, inference_state, load_checkpoint,
+                    lr_factor, make_meta, rotate_checkpoints, save_checkpoint, seed_everything, warm_start)
+
+
+def resolve_precision(requested: str, device: torch.device) -> str:
+    if device.type != "cuda":
+        return "fp32"
+    if requested == "bf16" and not torch.cuda.is_bf16_supported():
+        print("[train] bf16 is not supported on this GPU (e.g. T4); using fp16 with loss scaling")
+        return "fp16"
+    return requested
+
+
+def autocast(device: torch.device, precision: str):
+    if device.type != "cuda" or precision == "fp32":
+        return nullcontext()
+    return torch.autocast("cuda", dtype=torch.bfloat16 if precision == "bf16" else torch.float16)
+
+
+def load_tone_labels(path: str | None) -> dict | None:
+    if not path:
+        return None
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    return data.get("labels", data)
+
+
+def param_groups(model: torch.nn.Module, weight_decay: float) -> list[dict]:
+    decay, no_decay = [], []
+    for n, p in model.named_parameters():
+        if not p.requires_grad:
+            continue
+        (no_decay if p.ndim < 2 or n.endswith(".bias") else decay).append(p)
+    return [{"params": decay, "weight_decay": weight_decay}, {"params": no_decay, "weight_decay": 0.0}]
+
+
+class Logger:
+    def __init__(self, out_dir: Path):
+        self.path = out_dir / "log.jsonl"
+        self.tb = None
+        try:
+            from torch.utils.tensorboard import SummaryWriter
+            self.tb = SummaryWriter(str(out_dir / "tb"))
+        except Exception:  # tensorboard not installed
+            pass
+
+    def log(self, step: int, values: dict, prefix: str) -> None:
+        rec = {"step": step, "kind": prefix, **{k: (round(v, 6) if isinstance(v, float) else v) for k, v in values.items()}}
+        with open(self.path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec) + "\n")
+        if self.tb is not None:
+            for k, v in values.items():
+                if isinstance(v, (int, float)):
+                    self.tb.add_scalar(f"{prefix}/{k}", v, step)
+
+    def audio(self, tag: str, wav, step: int, sr: int) -> None:
+        if self.tb is not None:
+            self.tb.add_audio(tag, wav[None], step, sample_rate=sr)
+
+    def flush(self) -> None:
+        if self.tb is not None:
+            self.tb.flush()
+
+
+@torch.no_grad()
+def validate(model, loader, device, precision, mas_backend, seed) -> dict:
+    """Mean losses over the validation set with fixed noise, so values are comparable."""
+    model.eval()
+    devices = [torch.cuda.current_device()] if device.type == "cuda" else []
+    sums: dict[str, float] = defaultdict(float)
+    n = 0
+    with torch.random.fork_rng(devices=devices):
+        torch.manual_seed(seed)
+        for batch in loader:
+            batch = to_device(batch, device)
+            with autocast(device, precision):
+                losses = model(batch, mas_backend=mas_backend)
+            B = len(batch["ids"])
+            for k, v in losses.items():
+                if not k.startswith("_"):
+                    sums[k] += float(v) * B
+            n += B
+    return {k: v / max(n, 1) for k, v in sums.items()}
+
+
+def pick_sample_indices(rows: list[dict], n: int) -> list[int]:
+    """Up to n validation sentences of medium length covering speakers and styles."""
+    by_key: dict[tuple, list[int]] = defaultdict(list)
+    for i, r in enumerate(rows):
+        if 2.0 <= r["duration"] <= 8.0:
+            by_key[(r["speaker"], r["style"])].append(i)
+    styles = sorted({k[1] for k in by_key})
+    # every speaker in one style, then the next style
+    keys = sorted(by_key, key=lambda k: (styles.index(k[1]), k[0]))
+    picked = [by_key[k][0] for k in keys][:n]
+    return picked or list(range(min(n, len(rows))))
+
+
+class SampleWriter:
+    def __init__(self, cfg: Config, meta: dict, out_dir: Path, device: torch.device):
+        self.cfg, self.meta, self.out_dir, self.device = cfg, meta, out_dir / "samples", device
+        self.vocoder = None
+        self._vocoder_failed = cfg.train.synth_vocoder in ("", "none", None)
+
+    def _get_vocoder(self):
+        if self.vocoder is None and not self._vocoder_failed:
+            try:
+                from .vocoder import Vocoder
+                self.vocoder = Vocoder(self.cfg.train.synth_vocoder, device=self.device)
+            except Exception as e:  # no network, no weights...: keep training, write mels only
+                print(f"[train] vocoder unavailable ({type(e).__name__}: {e}); samples will be mels only")
+                self._vocoder_failed = True
+        return self.vocoder
+
+    @torch.no_grad()
+    def write(self, model, dataset: TTSDataset, indices: list[int], step: int, logger: Logger) -> None:
+        import numpy as np
+        import soundfile as sf
+        out = self.out_dir / f"step_{step:07d}"
+        out.mkdir(parents=True, exist_ok=True)
+        voc = self._get_vocoder()
+        for i in indices:
+            item = dataset[i]
+            batch = to_device(collate([item]), self.device)
+            torch.manual_seed(1234)
+            res = model.synthesize(batch["tokens"], batch["x_lengths"], batch["speaker"], batch["style"],
+                                   n_syllables=batch["n_syllables"])
+            mel = denormalize_mel(res["mel"][0].float(), self.meta)
+            np.save(out / f"{item['id']}.npy", mel.cpu().numpy().astype(np.float32))
+            gt = denormalize_mel(item["mel"].to(self.device), self.meta)
+            lf0 = res.get("lf0_frames")
+            _plot(out / f"{item['id']}.png", gt.cpu().numpy(), mel.cpu().numpy(),
+                  item["lf0"].numpy(), None if lf0 is None else lf0[0].float().cpu().numpy(),
+                  title=f"{item['id']}  step {step}")
+            if voc is not None:
+                wav = voc(mel[None])[0].cpu().numpy()
+                sf.write(out / f"{item['id']}.wav", wav, voc.sample_rate)
+                logger.audio(f"sample/{item['id']}", wav, step, voc.sample_rate)
+
+
+def _plot(path: Path, gt, gen, lf0_gt, lf0_gen, title: str) -> None:
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except Exception:
+        return
+    fig, ax = plt.subplots(3, 1, figsize=(12, 8))
+    ax[0].imshow(gt, origin="lower", aspect="auto", interpolation="none")
+    ax[0].set_title("recording")
+    ax[1].imshow(gen, origin="lower", aspect="auto", interpolation="none")
+    ax[1].set_title("synthesized (free running: predicted durations)")
+    ax[2].plot(lf0_gt, label="recording log-F0 (speaker-normalized)", alpha=0.7)
+    if lf0_gen is not None:
+        ax[2].plot(lf0_gen, label="predicted contour", alpha=0.7)
+    ax[2].legend(loc="upper right")
+    ax[2].set_xlabel("frame (recording and synthesis have different lengths)")
+    fig.suptitle(title)
+    fig.tight_layout()
+    fig.savefig(path, dpi=80)
+    plt.close(fig)
+
+
+def train(cfg: Config, device: str | None = None) -> Path:
+    tc, mc = cfg.train, cfg.model
+    out = Path(tc.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    seed_everything(tc.seed)
+    dev = torch.device(device) if device else default_device()
+    precision = resolve_precision(tc.precision, dev)
+    if dev.type == "cuda":
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+
+    stats = json.loads((Path(tc.data_dir) / "stats.json").read_text(encoding="utf-8"))
+    tok = Tokenizer(mc.tokenizer)
+    meta = make_meta(stats, tok, MelConfig())
+    tone_labels = load_tone_labels(tc.tone_labels)
+    if mc.n_tones and not tone_labels:
+        print("[train] warning: n_tones > 0 but no tone_labels: the tone head gets no supervision")
+    if tone_labels and not mc.n_tones:
+        print("[train] note: tone labels given but n_tones = 0; they are ignored")
+
+    train_set = TTSDataset(tc.data_dir, "train", tok, stats, tone_labels)
+    val_set = TTSDataset(tc.data_dir, "val", tok, stats, tone_labels)
+    if len(train_set) == 0 or len(val_set) == 0:
+        raise SystemExit(f"[train] empty split in {tc.data_dir}: train {len(train_set)}, val {len(val_set)} "
+                         "utterances; prepare more data or raise --val_frac")
+    sampler = FrameBudgetSampler(train_set.lengths(), tc.max_frames_per_batch, shuffle=True, seed=tc.seed)
+    val_sampler = FrameBudgetSampler(val_set.lengths(), tc.max_frames_per_batch, shuffle=False)
+    pin = dev.type == "cuda"
+    loader = DataLoader(train_set, batch_sampler=sampler, collate_fn=collate, num_workers=tc.num_workers,
+                        pin_memory=pin, persistent_workers=tc.num_workers > 0)
+    val_loader = DataLoader(val_set, batch_sampler=val_sampler, collate_fn=collate,
+                            num_workers=min(2, tc.num_workers), pin_memory=pin)
+
+    model = build_model(cfg, meta).to(dev)
+    n_params = sum(p.numel() for p in model.parameters())
+    opt = torch.optim.AdamW(param_groups(model, tc.weight_decay), lr=tc.lr, betas=(0.9, 0.99), eps=1e-8)
+    sched = torch.optim.lr_scheduler.LambdaLR(
+        opt, lambda s: lr_factor(s, tc.warmup_steps, tc.max_steps, tc.min_lr_ratio))
+    scaler = torch.amp.GradScaler("cuda", enabled=precision == "fp16")
+    step, epoch, best = 0, 0, math.inf
+
+    last = out / "last.pt"
+    if last.exists():
+        ck = load_checkpoint(last, map_location="cpu")
+        model.load_state_dict(ck["model"])
+        ema = EMA(model, tc.ema_decay)
+        ema.load_state_dict(ck["ema"])
+        opt.load_state_dict(ck["optimizer"])
+        sched.load_state_dict(ck["scheduler"])
+        if ck.get("scaler"):
+            scaler.load_state_dict(ck["scaler"])
+        step, epoch, best = ck["step"], ck["epoch"], ck.get("best", math.inf)
+        seed_everything(tc.seed + step)
+        print(f"[train] resumed from {last} at step {step}")
+    else:
+        if tc.init_from:
+            info = warm_start(model, tc.init_from)
+            src = info["source_meta"]
+            for key in ("tokenizer", "speakers", "styles"):
+                if src.get(key) is not None and src.get(key) != meta.get(key):
+                    print(f"[train] warning: init_from checkpoint has different {key}: {src.get(key)} vs {meta.get(key)}")
+            print(f"[train] warm start from {tc.init_from}: {info['loaded']}/{info['total']} tensors; "
+                  f"new: {len(info['new'])}; shape mismatch: {info['shape_mismatch'][:8]}")
+        ema = EMA(model, tc.ema_decay)
+    (out / "config.yaml").write_text(yaml.safe_dump(cfg.to_dict(), sort_keys=False, allow_unicode=True))
+
+    logger = Logger(out)
+    samples = SampleWriter(cfg, meta, out, dev)
+    sample_idx = pick_sample_indices(val_set.rows, tc.n_synth)
+    print(f"[train] {n_params / 1e6:.1f}M parameters | device {dev} | precision {precision} | "
+          f"train {len(train_set)} utts / {len(sampler)} batches | val {len(val_set)} utts")
+
+    def save(final: bool = False) -> None:
+        state = {"format": "meitone-flow-v3", "model": model.state_dict(), "ema": ema.state_dict(),
+                 "optimizer": opt.state_dict(), "scheduler": sched.state_dict(), "scaler": scaler.state_dict(),
+                 "step": step, "epoch": epoch, "best": best, "config": cfg.to_dict(), "meta": meta}
+        save_checkpoint(last, state)
+        if not final:
+            save_checkpoint(out / f"step_{step:07d}.pt", inference_state(ema.state_dict(), cfg.to_dict(), meta, step))
+            rotate_checkpoints(out, tc.keep_last)
+
+    model.train()
+    acc: dict[str, float] = defaultdict(float)
+    n_acc, frames_acc, bad_steps = 0, 0, 0
+    t_log = time.time()
+    try:
+        while step < tc.max_steps:
+            sampler.set_epoch(epoch)
+            for batch in loader:
+                batch = to_device(batch, dev)
+                with autocast(dev, precision):
+                    losses = model(batch, mas_backend=tc.mas_backend)
+                loss = losses["total"]
+                if not torch.isfinite(loss):
+                    bad_steps += 1
+                    print(f"[train] non-finite loss at step {step} ({bad_steps} so far); batch skipped: "
+                          + ", ".join(f"{k}={float(v):.3g}" for k, v in losses.items() if not k.startswith("_")))
+                    opt.zero_grad(set_to_none=True)
+                    if bad_steps > 50:
+                        raise RuntimeError("too many non-finite losses; lower the learning rate or use fp32")
+                    continue
+                opt.zero_grad(set_to_none=True)
+                scaler.scale(loss).backward()
+                scaler.unscale_(opt)
+                gnorm = torch.nn.utils.clip_grad_norm_(model.parameters(), tc.grad_clip)
+                scaler.step(opt)
+                scaler.update()
+                sched.step()
+                ema.update(model, step)
+                step += 1
+
+                for k, v in losses.items():
+                    if not k.startswith("_"):
+                        acc[k] += float(v.detach())
+                acc["grad_norm"] += float(gnorm)
+                n_acc += 1
+                frames_acc += int(batch["y_lengths"].sum())
+
+                if step % tc.log_every == 0:
+                    dt = time.time() - t_log
+                    vals = {k: v / n_acc for k, v in acc.items()}
+                    vals.update({"lr": sched.get_last_lr()[0], "epoch": epoch,
+                                 "audio_sec_per_sec": frames_acc / MelConfig().frame_rate / max(dt, 1e-6)})
+                    logger.log(step, vals, "train")
+                    print(f"step {step:>7} ep {epoch:>3} | " + " ".join(
+                        f"{k} {v:.4f}" for k, v in vals.items() if k not in ("epoch",)), flush=True)
+                    acc.clear()
+                    n_acc, frames_acc, t_log = 0, 0, time.time()
+
+                if step % tc.val_every == 0:
+                    vals = validate(ema.model, val_loader, dev, precision, tc.mas_backend, tc.seed)
+                    logger.log(step, vals, "val")
+                    print(f"[val] step {step} | " + " ".join(f"{k} {v:.4f}" for k, v in vals.items()), flush=True)
+                    if vals["total"] < best:
+                        best = vals["total"]
+                        save_checkpoint(out / "best.pt", inference_state(ema.state_dict(), cfg.to_dict(), meta, step))
+
+                if step % tc.save_every == 0:
+                    save()
+
+                if tc.synth_every and step % tc.synth_every == 0:
+                    samples.write(ema.model, val_set, sample_idx, step, logger)
+                    logger.flush()
+
+                if step >= tc.max_steps:
+                    break
+            epoch += 1
+    except KeyboardInterrupt:
+        print("[train] interrupted; saving last.pt")
+        save(final=True)
+        raise
+    save()
+    logger.flush()
+    print(f"[train] finished at step {step}; checkpoints in {out}")
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config", nargs="+", default=[], help="YAML config file(s)")
+    ap.add_argument("--set", nargs="*", default=[], metavar="SECTION.KEY=VALUE", help="config overrides")
+    ap.add_argument("--device", default=None)
+    args = ap.parse_args()
+    train(load_config(args.config, args.set), args.device)
+
+
+if __name__ == "__main__":
+    main()

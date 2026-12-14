@@ -1,0 +1,8 @@
+# C: B + syllable prosody predicted by regression (4-point rhyme log-F0 contours).
+inherit: base.yaml
+model:
+  prosody: regression
+train:
+  out_dir: runs/C_prosody_reg
+  init_from: runs/B_parser/last.pt
+  max_steps: 100000

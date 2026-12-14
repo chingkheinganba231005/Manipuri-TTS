@@ -1,0 +1,11 @@
+# E (the full model): pseudo-tone head + prosody flow (conditional flow matching
+# over syllable contours) instead of regression.
+inherit: base.yaml
+model:
+  prosody: flow
+  n_tones: 2
+train:
+  out_dir: runs/E_full
+  init_from: runs/B_parser/last.pt
+  tone_labels: runs/tones/tone_labels.json
+  max_steps: 100000

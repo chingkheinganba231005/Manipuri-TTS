@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ipynb_checkpoints/
+# numba cache
+*.nbi
+*.nbc
+
+# data, runs and outputs (large; keep them on Drive or local disk).
+# Anchored with "/" so the meitone/data package is not ignored.
+/data/
+/runs/
+/eval/
+/audit/
+/mos_kit*/
+tb/
+*_key.csv
+*.pt
+*.wav
+*.npy
+*.parquet
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store

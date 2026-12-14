@@ -1,0 +1,10 @@
+# D: C + pseudo-tone head supervised by the labels from tone discovery.
+inherit: base.yaml
+model:
+  prosody: regression
+  n_tones: 2
+train:
+  out_dir: runs/D_tone_reg
+  init_from: runs/B_parser/last.pt
+  tone_labels: runs/tones/tone_labels.json
+  max_steps: 100000

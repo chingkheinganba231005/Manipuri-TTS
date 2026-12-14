@@ -1,0 +1,162 @@
+"""End-to-end run on a tiny synthetic corpus with the Rasa layout:
+
+prepare -> train B -> resume -> discover tones -> warm-start E with tone labels
+-> synthesize (no vocoder) -> export.
+
+It checks that the stages fit together, not quality. Under a minute on a CPU;
+skip it with  pytest -m "not slow".
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import runpy
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+import soundfile as sf
+
+from meitone.audio import MelConfig
+from meitone.config import load_config
+from meitone.data import prepare_rasa
+from meitone.synthesize import MeiToneTTS
+from meitone.tone import discover
+from meitone.train import train
+from meitone.utils import load_checkpoint, load_model
+
+from .fake_rasa import make_fake_rasa
+
+pytestmark = pytest.mark.slow
+ROOT = Path(__file__).resolve().parents[1]
+CONFIGS = ROOT / "configs"
+
+
+def _train_overrides(data: Path, out: Path, steps: int) -> list[str]:
+    return [f"train.data_dir={data}", f"train.out_dir={out}", f"train.max_steps={steps}",
+            "train.warmup_steps=2", "train.log_every=2", "train.val_every=3", "train.save_every=3",
+            f"train.synth_every={steps}", "train.n_synth=1", "train.synth_vocoder=none",
+            "train.max_frames_per_batch=3000", "train.num_workers=0", "train.precision=fp32"]
+
+
+def _log(out: Path, kind: str) -> list[dict]:
+    rows = [json.loads(line) for line in (out / "log.jsonl").read_text().splitlines() if line.strip()]
+    return [r for r in rows if r.get("kind") == kind]
+
+
+@pytest.fixture(scope="module")
+def corpus(tmp_path_factory) -> Path:
+    root = tmp_path_factory.mktemp("rasa")
+    pq_dir = make_fake_rasa(root / "Manipuri", n_train=28, n_test=4, seed=3)
+    data = root / "data"
+    for d in ("wavs", "mels", "f0", "shards"):
+        (data / d).mkdir(parents=True)
+    for shard in sorted(pq_dir.glob("*.parquet")):
+        _, n, failed = prepare_rasa._process_shard((str(shard), str(data), MelConfig().to_dict(), "praat", 0))
+        assert failed == 0 and n > 0
+    prepare_rasa.finalize(data, min_dur=0.3, max_dur=20.0, val_frac=0.02, seed=0, f0_method="praat")
+    return data
+
+
+def test_prepare(corpus: Path):
+    stats = json.loads((corpus / "stats.json").read_text(encoding="utf-8"))
+    assert stats["f0_method"] == "praat"
+    assert set(stats["speakers"]) <= {"F", "M"}
+    counts = {k: v["utterances"] for k, v in stats["counts"].items()}
+    assert counts["train"] > 0 and counts["val"] >= 2 and counts["test"] > 0
+    hop = MelConfig().hop_length
+    for line in (corpus / "train.jsonl").read_text(encoding="utf-8").splitlines()[:5]:
+        r = json.loads(line)
+        wav, sr = sf.read(corpus / r["wav"])
+        mel = np.load(corpus / r["mel"])
+        f0 = np.load(corpus / r["f0"])
+        assert sr == MelConfig().sample_rate
+        assert len(wav) == r["frames"] * hop == mel.shape[1] * hop  # whole hops, as BigVGAN expects
+        assert mel.shape[0] == MelConfig().n_mels and len(f0) == mel.shape[1]
+        assert (f0 > 0).mean() > 0.3  # the synthetic speech is mostly voiced
+
+
+@pytest.fixture(scope="module")
+def baseline(corpus: Path, tmp_path_factory) -> Path:
+    out = tmp_path_factory.mktemp("runs") / "B"
+    cfg = load_config([str(CONFIGS / "B_parser.yaml"), str(CONFIGS / "debug_tiny.yaml")],
+                      _train_overrides(corpus, out, steps=6))
+    train(cfg, device="cpu")
+    return out
+
+
+def test_train_and_resume(corpus: Path, baseline: Path):
+    for name in ("last.pt", "best.pt", "step_0000006.pt", "config.yaml"):
+        assert (baseline / name).exists(), name
+    logged = _log(baseline, "train")
+    assert logged and all(math.isfinite(r["total"]) for r in logged)
+    assert _log(baseline, "val")
+    assert list((baseline / "samples").rglob("*.png"))
+    cfg = load_config([str(baseline / "config.yaml")], ["train.max_steps=8"])
+    train(cfg, device="cpu")
+    assert load_checkpoint(baseline / "last.pt")["step"] == 8
+
+
+@pytest.fixture(scope="module")
+def tones(corpus: Path, baseline: Path, tmp_path_factory) -> Path:
+    out = tmp_path_factory.mktemp("tones")
+    argv = ["discover", "--ckpt", str(baseline / "last.pt"), "--data_dir", str(corpus), "--out", str(out),
+            "--k", "2", "--k_max", "2", "--min_count", "1", "--min_posterior", "0.5", "--num_workers", "0",
+            "--device", "cpu"]
+    old = sys.argv
+    sys.argv = argv
+    try:
+        discover.main()
+    finally:
+        sys.argv = old
+    return out
+
+
+def test_tone_discovery(corpus: Path, tones: Path):
+    labels = json.loads((tones / "tone_labels.json").read_text(encoding="utf-8"))
+    assert labels["k"] == 2 and len(labels["names"]) == 2
+    train_ids = {json.loads(line)["id"] for line in (corpus / "train.jsonl").read_text(encoding="utf-8").splitlines()}
+    assert train_ids <= set(labels["labels"])
+    assert any(t >= 0 for seq in labels["labels"].values() for t in seq)
+    for name in ("tone_model.pkl", "tone_report.md", "tone_report.json", "tone_lexicon.tsv"):
+        assert (tones / name).exists(), name
+
+
+@pytest.fixture(scope="module")
+def full(corpus: Path, baseline: Path, tones: Path, tmp_path_factory) -> Path:
+    out = tmp_path_factory.mktemp("runs") / "E"
+    overrides = _train_overrides(corpus, out, steps=3) + [
+        f"train.init_from={baseline / 'last.pt'}", f"train.tone_labels={tones / 'tone_labels.json'}"]
+    train(load_config([str(CONFIGS / "E_full.yaml"), str(CONFIGS / "debug_tiny.yaml")], overrides), device="cpu")
+    return out
+
+
+def test_full_model_trains_with_tones(full: Path):
+    logged = _log(full, "train")
+    assert logged and all(math.isfinite(r["total"]) for r in logged)
+    assert {"prosody", "tone"} <= set(logged[-1])
+
+
+def test_synthesize_and_export(full: Path, tmp_path: Path):
+    tts = MeiToneTTS(full / "last.pt", vocoder="none", device="cpu")
+    wav, sr, details = tts("ꯑꯩ ꯌꯨꯝꯗ ꯆꯠꯂꯤ꯫ ꯅꯪ ꯀꯗꯥꯏꯗ ꯆꯠꯂꯤꯕꯒꯦ?", n_steps=2, return_details=True)
+    assert wav is None and sr == MelConfig().sample_rate
+    assert len(details["mels"]) == 2  # two sentences
+    for mel in details["mels"]:
+        assert mel.shape[0] == MelConfig().n_mels and mel.shape[1] > 0
+        assert bool(mel.isfinite().all())
+    table = tts.explain("ꯑꯩ ꯌꯨꯝꯗ ꯆꯠꯂꯤ꯫")
+    assert "syllable" in table and "ꯌꯨꯝ" in table
+
+    dst = tmp_path / "E_small.pt"
+    old = sys.argv
+    sys.argv = ["export_model.py", str(full / "last.pt"), str(dst)]
+    try:
+        runpy.run_path(str(ROOT / "scripts" / "export_model.py"), run_name="__main__")
+    finally:
+        sys.argv = old
+    model, cfg, meta = load_model(dst, "cpu")
+    assert meta["tokenizer"] == "parser" and cfg.model.n_tones == 2
+    assert dst.stat().st_size < (full / "last.pt").stat().st_size / 2

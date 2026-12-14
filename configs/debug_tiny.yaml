@@ -1,0 +1,23 @@
+# A very small model for checking the pipeline on a CPU or a few minutes of GPU.
+# Use with a variant:  --config configs/E_full.yaml configs/debug_tiny.yaml
+model:
+  d_model: 64
+  enc_layers: 2
+  enc_heads: 2
+  dur_filter: 64
+  cond_dim: 64
+  dec_dim: 96
+  dec_blocks: 2
+  dec_heads: 2
+  prosody_context_layers: 1
+  prosody_flow_layers: 1
+train:
+  max_frames_per_batch: 4000
+  max_steps: 40
+  warmup_steps: 10
+  num_workers: 0
+  log_every: 10
+  val_every: 20
+  save_every: 20
+  synth_every: 40
+  n_synth: 2
