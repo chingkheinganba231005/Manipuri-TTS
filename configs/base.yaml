@@ -10,6 +10,9 @@ model:
   dropout: 0.1
   dur_filter: 256
   dur_kernel: 3
+  phrasing: true             # gap class at every space and punctuation mark, word positions in spoken phrases
+  break_ms: [80, 300]        # gap classes from the aligned length of each space: <80 ms none, <300 ms short, else long
+  pause_penalty: 1.0         # alignment keeps silences of break_ms[0] or more on spaces and punctuation (0 = off)
   prosody: none              # none | regression | flow
   n_points: 4                # log-F0 points per rhyme
   n_tones: 0                 # 2 = level / falling pseudo-tones from tone discovery
@@ -29,6 +32,7 @@ model:
   w_cfm: 1.0
   w_prosody: 1.0
   w_tone: 0.3
+  w_break: 1.0
 
 train:
   data_dir: data/rasa_mni
@@ -44,7 +48,8 @@ train:
   num_workers: 4
   log_every: 50
   val_every: 2000
-  save_every: 2000
+  save_every: 10000             # last.pt + EMA snapshot step_XXXXXXX.pt
+  save_every_minutes: 30        # last.pt also every 30 minutes, so a Colab disconnect loses at most that
   keep_last: 3
   synth_every: 10000
   n_synth: 4

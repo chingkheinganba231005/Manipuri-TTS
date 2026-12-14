@@ -1,6 +1,9 @@
 """MeiteiLon TTS: the full acoustic model.
 
-    tokens ──► factorized embedding ──► Conformer encoder (+ speaker/style) ──► h, mu
+    tokens (+ word position between punctuation) ──► Conformer encoder (+ speaker/style) ──► h, mu
+                                                │
+       break classes at spaces and punctuation: from the alignment (training) / predicted (inference)
+                    ──► spoken phrases ──► phrase embeddings added to h (phrasing.py)
                                                 │
                     MAS (training) / duration predictor (inference) ──► token durations
                                                 │
@@ -13,7 +16,8 @@
                                        BigVGAN-v2 vocoder (separate)
 
 Ablation switches (ModelConfig): tokenizer="char" + use_roles=False (A),
-prosody="none" (B), prosody="regression" (C), n_tones>0 (D), prosody="flow" (E).
+prosody="none" (B), phrasing=False (B without phrasing), prosody="regression" (C),
+n_tones>0 (D), prosody="flow" (E).
 """
 
 from __future__ import annotations
@@ -22,12 +26,15 @@ import math
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from ..config import ModelConfig
-from ..frontend.tokenizer import RHYME_ROLES
+from ..frontend.tokenizer import R_BREAK, RHYME_ROLES
 from .decoder import CFMDecoder, FlowEstimator
 from .mas import generate_path, maximum_path
 from .modules import ConformerBlock, FactorizedEmbedding, sequence_mask
+from .phrasing import (MAX_POS, BreakPredictor, PhraseEmbedding, boundary_mask, break_names, break_targets,
+                       first_frame, pause_holders, phrase_positions, snap_to_breaks)
 from .prosody import SyllableProsody, mean_over_spans, render_contour, rhyme_spans, sample_contour, syllable_masks
 
 
@@ -36,12 +43,22 @@ class TextEncoder(nn.Module):
         super().__init__()
         d = cfg.d_model
         self.emb = FactorizedEmbedding(n_symbols, n_roles, d, use_roles=cfg.use_roles)
+        self.punct_start = self.punct_end = None
+        if cfg.phrasing:  # word position between punctuation marks, from the start and from the end
+            self.punct_start = nn.Embedding(MAX_POS + 1, d)
+            self.punct_end = nn.Embedding(MAX_POS + 1, d)
+            for emb in (self.punct_start, self.punct_end):
+                nn.init.normal_(emb.weight, std=d ** -0.5)
         self.blocks = nn.ModuleList([ConformerBlock(d, cfg.enc_heads, cfg.enc_kernel, dropout=cfg.dropout)
                                      for _ in range(cfg.enc_layers)])
         self.proj_mu = nn.Linear(d, cfg.n_mels)
 
     def forward(self, tok, x_mask, g):
-        h = (self.emb(tok) + g[:, None]) * x_mask[..., None]
+        x = self.emb(tok)
+        if self.punct_start is not None:
+            ps, pe = phrase_positions(tok["word_idx"], tok["role"] == R_BREAK, x_mask)
+            x = x + self.punct_start(ps) + self.punct_end(pe)
+        h = (x + g[:, None]) * x_mask[..., None]
         for blk in self.blocks:
             h = blk(h, x_mask)
         return h, self.proj_mu(h)
@@ -66,14 +83,25 @@ class DurationPredictor(nn.Module):
 
 
 class MeiteiLonModel(nn.Module):
-    def __init__(self, cfg: ModelConfig, n_symbols: int, n_roles: int, n_speakers: int, n_styles: int):
+    def __init__(self, cfg: ModelConfig, n_symbols: int, n_roles: int, n_speakers: int, n_styles: int,
+                 frame_ms: float = 1000.0 * 256 / 24000):
         super().__init__()
         self.cfg = cfg
+        self.frame_ms = frame_ms
         d = cfg.d_model
         self.spk = nn.Embedding(n_speakers, d)
         self.style = nn.Embedding(n_styles, d)
         self.encoder = TextEncoder(cfg, n_symbols, n_roles)
         self.duration = DurationPredictor(d, cfg.dur_filter, cfg.dur_kernel, cfg.dropout)
+        self.breaks = self.phrase = None
+        if cfg.phrasing:
+            firsts = [first_frame(float(v), frame_ms) for v in cfg.break_ms]
+            if not firsts or firsts[0] < 2 or any(b <= a for a, b in zip(firsts, firsts[1:])):
+                raise ValueError(f"model.break_ms must be increasing milliseconds, each class at least one frame "
+                                 f"({frame_ms:.1f} ms) wide; got {cfg.break_ms}")
+            n_breaks = len(firsts) + 1
+            self.breaks = BreakPredictor(d, n_breaks, cfg.dur_filter, 5, cfg.dropout)
+            self.phrase = PhraseEmbedding(d, n_breaks)
         self.prosody = None
         if cfg.prosody != "none":
             if cfg.tokenizer != "parser":
@@ -91,6 +119,11 @@ class MeiteiLonModel(nn.Module):
         est = FlowEstimator(cfg.n_mels, cfg.cond_dim, d, cfg.dec_dim, cfg.dec_blocks, cfg.dec_heads,
                             cfg.dec_attn_every, cfg.dec_kernel)
         self.decoder = CFMDecoder(est, cfg.sigma_min)
+
+    @property
+    def min_pause_frames(self) -> int:
+        """Frames of silence that make a pause (`break_ms[0]`), for the dataset's pause mask."""
+        return first_frame(float(self.cfg.break_ms[0]), self.frame_ms)
 
     # ---------------------------------------------------------------------------
     def global_cond(self, spk, style):
@@ -110,12 +143,21 @@ class MeiteiLonModel(nn.Module):
         return {"assign": assign, "assign_rhyme": assign_rhyme, "syl_mask": syl_mask, "starts": starts,
                 "ends": ends, "target": target, "valid": valid, "voiced": voiced, "S": S}
 
-    def _mas(self, mu_x, y, x_mask, y_mask, backend):
-        """Monotonic alignment search on the prior (float32 for stability) -> [B, N, T]."""
+    def _mas(self, mu_x, y, x_mask, y_mask, backend, tok=None, pause=None):
+        """Monotonic alignment search on the prior (float32 for stability) -> [B, N, T].
+
+        `pause` [B, T] marks the frames inside pauses (dataset `pause_frames`).
+        Each of them costs `pause_penalty` nats per mel bin on a token that
+        cannot hold a pause, so pauses land on spaces, punctuation and the
+        sentence edges instead of the neighbouring vowels.
+        """
         mu32, y32 = mu_x.float(), y.float()
         logp = (-0.5 * (y32 ** 2).sum(1)[:, None, :]
                 + torch.bmm(mu32, y32)
                 - 0.5 * (mu32 ** 2).sum(-1)[..., None])  # [B, N, T]
+        if pause is not None and tok is not None and self.cfg.pause_penalty > 0:
+            off = ~pause_holders(tok, x_mask)
+            logp = logp - (self.cfg.pause_penalty * self.cfg.n_mels) * (off[:, :, None] & pause[:, None, :]).float()
         attn_mask = (x_mask[:, :, None] & y_mask[:, None, :]).float()
         return maximum_path(logp, attn_mask, backend=backend).float()
 
@@ -136,17 +178,34 @@ class MeiteiLonModel(nn.Module):
         h, mu_x = self.encoder(tok, x_mask, g)
 
         with torch.no_grad():
-            attn = self._mas(mu_x, y, x_mask, y_mask, mas_backend)
+            attn = self._mas(mu_x, y, x_mask, y_mask, mas_backend, tok, batch.get("pause"))
         durations = attn.sum(-1)  # [B, N]
 
         losses: dict[str, torch.Tensor] = {}
+        e = 0.0
+        if self.breaks is not None:
+            # Break classes of the recording (from the alignment) teach the break
+            # predictor and, teacher-forced, give the phrase embeddings.
+            bnd = boundary_mask(tok, x_mask)
+            brk = break_targets(durations, bnd, self.frame_ms, cfg.break_ms)
+            logits = self.breaks(h.detach(), x_mask, g.detach())
+            if bnd.any():
+                losses["break"] = F.cross_entropy(logits[bnd].float(), brk[bnd])
+                names = break_names(logits.shape[-1])
+                for i in range(1, len(names)):
+                    losses[f"stat_break_{names[i]}"] = (brk[bnd] == i).float().mean()
+            else:
+                losses["break"] = logits.sum() * 0.0
+            e = self.phrase(tok, x_mask, bnd, brk)
+
         logw_target = torch.log(durations + 1e-8) * x_mask
-        logw = self.duration(h.detach(), x_mask, g.detach())
+        logw = self.duration(h.detach() + e, x_mask, g.detach())
         losses["dur"] = ((logw - logw_target) ** 2).sum() / x_mask.sum()
+        hp = h + e                                          # phrase-aware token states
 
         attn_t = attn.transpose(1, 2).to(h.dtype)          # [B, T, N]
         mu_y = torch.bmm(attn_t, mu_x).transpose(1, 2)      # [B, n_mels, T]
-        h_y = torch.bmm(attn_t, h)                          # [B, T, d]
+        h_y = torch.bmm(attn_t, hp.to(h.dtype))             # [B, T, d]
         ym = y_mask[:, None, :].to(y.dtype)
         losses["prior"] = (0.5 * ((y - mu_y.float()) ** 2 + math.log(2 * math.pi)) * ym).sum() / (ym.sum() * cfg.n_mels)
 
@@ -156,7 +215,7 @@ class MeiteiLonModel(nn.Module):
             tone = batch.get("tone")
             if tone is not None:
                 tone = tone[:, :pt["S"]]
-            pl = self.prosody(h, g, pt["assign"], pt["assign_rhyme"], pt["syl_mask"], pt["target"], pt["valid"], tone)
+            pl = self.prosody(hp, g, pt["assign"], pt["assign_rhyme"], pt["syl_mask"], pt["target"], pt["valid"], tone)
             losses.update(pl)
             # Teacher forcing: the decoder sees the same contour parametrization
             # it will receive from the prosody module at inference time.
@@ -166,7 +225,8 @@ class MeiteiLonModel(nn.Module):
         losses["cfm"] = self.decoder.loss(y, y_mask, mu_y, c, g)
 
         total = (cfg.w_dur * losses["dur"] + cfg.w_prior * losses["prior"] + cfg.w_cfm * losses["cfm"]
-                 + cfg.w_prosody * losses.get("prosody", 0.0) + cfg.w_tone * losses.get("tone", 0.0))
+                 + cfg.w_prosody * losses.get("prosody", 0.0) + cfg.w_tone * losses.get("tone", 0.0)
+                 + cfg.w_break * losses.get("break", 0.0))
         losses["total"] = total
         losses["_durations"] = durations.detach()
         return losses
@@ -177,14 +237,31 @@ class MeiteiLonModel(nn.Module):
                    n_syllables: torch.Tensor | None = None, length_scale: float = 1.0, n_steps: int = 32,
                    temperature: float = 0.667, prosody_temperature: float = 0.8, prosody_steps: int = 10,
                    tone_override: torch.Tensor | None = None, durations: torch.Tensor | None = None,
-                   contour_override: torch.Tensor | None = None, solver: str = "euler") -> dict:
-        """Returns normalized mel [B, n_mels, T] plus intermediate predictions."""
+                   contour_override: torch.Tensor | None = None, solver: str = "euler",
+                   break_override: torch.Tensor | None = None, break_temperature: float = 0.0) -> dict:
+        """Returns normalized mel [B, n_mels, T] plus intermediate predictions.
+
+        With `durations` (teacher-forced timing) the break classes are read from
+        those durations; otherwise they are predicted (`break_override` [B, N]:
+        a class >= 0 at a boundary token forces it) and the predicted length of
+        every boundary token is kept inside its class's range."""
         x_mask = sequence_mask(x_lengths, tok["sym"].shape[1])
         g = self.global_cond(speaker, style)
         h, mu_x = self.encoder(tok, x_mask, g)
+        breaks, e = None, 0.0
+        if self.breaks is not None:
+            bnd = boundary_mask(tok, x_mask)
+            if durations is not None:
+                breaks = break_targets(durations, bnd, self.frame_ms, self.cfg.break_ms)
+            else:
+                breaks = BreakPredictor.choose(self.breaks(h, x_mask, g), bnd, break_temperature, break_override)
+            e = self.phrase(tok, x_mask, bnd, breaks)
+        hp = (h + e).to(h.dtype)
         if durations is None:
-            logw = self.duration(h, x_mask, g)
+            logw = self.duration(hp, x_mask, g)
             durations = torch.ceil(torch.exp(logw) * length_scale) * x_mask
+            if breaks is not None:  # each gap's length stays inside its class's range
+                durations = snap_to_breaks(durations, breaks, self.frame_ms, self.cfg.break_ms)
             durations = durations.clamp(min=1) * x_mask
         y_lengths = durations.sum(1).long().clamp(min=1)
         T = int(y_lengths.max())
@@ -192,15 +269,15 @@ class MeiteiLonModel(nn.Module):
         attn = generate_path(durations.long(), (x_mask[:, :, None] & y_mask[:, None, :]).float())
         attn_t = attn.transpose(1, 2).to(h.dtype)
         mu_y = torch.bmm(attn_t, mu_x).transpose(1, 2)
-        h_y = torch.bmm(attn_t, h)
+        h_y = torch.bmm(attn_t, hp)
 
-        out = {"durations": durations, "y_lengths": y_lengths}
+        out = {"durations": durations, "y_lengths": y_lengths, "breaks": breaks}
         f0_frames = None
         if self.prosody is not None:
             S = max(int(n_syllables.max()) if n_syllables is not None else int(tok["syl_idx"].max()) + 1, 1)
             assign, assign_rhyme, syl_mask = self._syllable_inputs(tok, x_mask, S)
             starts, ends = rhyme_spans(durations, assign_rhyme)
-            contours, tones = self.prosody.infer(h, g, assign, assign_rhyme, syl_mask, prosody_steps,
+            contours, tones = self.prosody.infer(hp, g, assign, assign_rhyme, syl_mask, prosody_steps,
                                                  prosody_temperature, tone_override)
             if contour_override is not None:
                 contours = torch.where(torch.isnan(contour_override), contours, contour_override)
@@ -221,7 +298,7 @@ class MeiteiLonModel(nn.Module):
         y_mask = sequence_mask(batch["y_lengths"], y.shape[2])
         g = self.global_cond(batch["speaker"], batch["style"])
         _, mu_x = self.encoder(tok, x_mask, g)
-        return self._mas(mu_x, y, x_mask, y_mask, mas_backend).sum(-1)
+        return self._mas(mu_x, y, x_mask, y_mask, mas_backend, tok, batch.get("pause")).sum(-1)
 
     @torch.no_grad()
     def reference_prosody(self, batch: dict, mas_backend: str = "auto") -> dict:
@@ -233,8 +310,10 @@ class MeiteiLonModel(nn.Module):
         """
         durations = self.align(batch, mas_backend)
         out = {"durations": durations}
+        x_mask = sequence_mask(batch["x_lengths"], batch["tokens"]["sym"].shape[1])
+        out["breaks"] = break_targets(durations, boundary_mask(batch["tokens"], x_mask), self.frame_ms,
+                                      self.cfg.break_ms)
         if self.prosody is not None:
-            x_mask = sequence_mask(batch["x_lengths"], batch["tokens"]["sym"].shape[1])
             pt = self._prosody_targets(batch, durations, x_mask)
             nan = torch.full_like(pt["target"], float("nan"))
             out.update({"contours": torch.where(pt["valid"][..., None], pt["target"], nan), "valid": pt["valid"],

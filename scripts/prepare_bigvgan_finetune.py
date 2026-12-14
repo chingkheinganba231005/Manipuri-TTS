@@ -66,7 +66,7 @@ def write_gta_mels(ckpt: str, data_dir: Path, out_dir: Path, device, n_steps: in
     out_dir.mkdir(parents=True, exist_ok=True)
     n = 0
     for split in SPLITS:
-        ds = TTSDataset(data_dir, split, tok, meta)
+        ds = TTSDataset(data_dir, split, tok, meta, min_pause_frames=model.min_pause_frames)
         sampler = FrameBudgetSampler(ds.lengths(), batch_frames, shuffle=False)
         loader = torch.utils.data.DataLoader(ds, batch_sampler=sampler, collate_fn=collate, num_workers=2)
         for batch in loader:

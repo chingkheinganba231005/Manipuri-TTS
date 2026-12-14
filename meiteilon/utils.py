@@ -84,8 +84,12 @@ def save_checkpoint(path: str | Path, state: dict) -> None:
     """Atomic save: a crash (or a Colab disconnect) never leaves a broken file."""
     path = Path(path)
     tmp = path.with_name(path.name + ".tmp")
-    torch.save(state, tmp)
-    os.replace(tmp, path)
+    try:
+        torch.save(state, tmp)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def load_checkpoint(path: str | Path, map_location="cpu") -> dict:
@@ -113,8 +117,9 @@ def check_vocabulary(meta: dict) -> None:
 
 def build_model(cfg, meta: dict):
     from .model.acoustic import MeiteiLonModel
+    frame_ms = 1000.0 * meta["mel"]["hop_length"] / meta["mel"]["sample_rate"]
     return MeiteiLonModel(cfg.model, len(meta["symbols"]), len(meta["roles"]), len(meta["speakers"]),
-                       len(meta["styles"]))
+                          len(meta["styles"]), frame_ms=frame_ms)
 
 
 def load_model(path: str | Path, device="cpu", use_ema: bool = True):

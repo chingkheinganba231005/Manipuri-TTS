@@ -25,9 +25,17 @@ Metrics (tf)
   logmel_l1                     mean absolute log-mel difference (output audio vs recording)
   contour_rmse_st               rhyme contours (P points, semitones) where both are voiced
   tone_acc                      share of syllables whose synthesized pitch falls in the same
-                                discovered class as the recording (needs --tone_model)
+                                discovered class as the recording (needs --tone_model); spoken
+                                phrases come from the pauses in the recording's alignment
 Metrics (free)
   duration_ratio, f0_mean_diff_st, f0_range_ratio (std of voiced log-F0, synth / recording)
+  breaks (pooled, metrics.json)  gap classes (none / short / long pause) at every space and inside-
+                                sentence punctuation, synthesized durations against the recording's
+                                aligned ones: class accuracy, pause precision / recall / F1, pause
+                                rates and the confusion matrix. Measured on durations, so models
+                                trained without phrasing are scored the same way. The recording's
+                                classes come from each model's own alignment: pause_rate_ref
+                                should agree across well-trained systems.
 """
 
 from __future__ import annotations
@@ -43,7 +51,9 @@ import torch
 
 from .audio import MelConfig, extract_f0, f0_range, interpolate_lf0, mel_spectrogram
 from .data.dataset import TTSDataset, collate, to_device
-from .frontend.tokenizer import Tokenizer
+from .frontend.tokenizer import WB, Tokenizer
+from .model.modules import sequence_mask
+from .model.phrasing import boundary_mask, break_names, break_targets, syllable_phrase_final
 from .tone.discover import is_emotional, syllable_contours
 from .tone.features import SEMITONES_PER_LOG, ToneClassifier, contour_features, phrase_index
 from .utils import default_device, denormalize_mel, load_model
@@ -94,6 +104,20 @@ def contours_from_f0(f0: np.ndarray, starts: np.ndarray, ends: np.ndarray, n_poi
     return c, v
 
 
+def break_summary(conf: np.ndarray, names: tuple[str, ...]) -> dict | None:
+    """Pooled scores from a confusion matrix of gap classes (rows: recording, columns: synthesis)."""
+    n = int(conf.sum())
+    if n == 0:
+        return None
+    tp, ref_p, syn_p = int(conf[1:, 1:].sum()), int(conf[1:].sum()), int(conf[:, 1:].sum())
+    prec = tp / syn_p if syn_p else float("nan")
+    rec = tp / ref_p if ref_p else float("nan")
+    f1 = 2 * tp / (syn_p + ref_p) if syn_p + ref_p else float("nan")  # 0 when only one side pauses
+    return {"n": n, "class_acc": float(np.trace(conf) / n), "pause_precision": prec, "pause_recall": rec,
+            "pause_f1": f1, "pause_rate_ref": ref_p / n, "pause_rate_syn": syn_p / n,
+            "classes": list(names), "confusion_ref_by_syn": conf.tolist()}
+
+
 def aggregate(rows: list[dict], keys: list[str]) -> dict:
     out = {}
     for k in keys:
@@ -136,8 +160,12 @@ def main() -> None:
     n_points = clf.n_points if clf else cfg.model.n_points
     use_syllables = meta["tokenizer"] == "parser" and args.mode == "tf"
     f0_method = meta.get("f0_method", "harvest")  # the tracker the training data used
+    frame_ms = 1000.0 / frame_rate
+    break_ms = cfg.model.break_ms
+    names = break_names(len(break_ms) + 1)
+    confusion = {kind: np.zeros((len(names), len(names)), dtype=np.int64) for kind in ("spaces", "punctuation")}
 
-    ds = TTSDataset(args.data_dir, args.split, tok, meta)
+    ds = TTSDataset(args.data_dir, args.split, tok, meta, min_pause_frames=model.min_pause_frames)
     order = np.random.default_rng(args.seed).permutation(len(ds))
     if args.max_utts:
         order = order[: args.max_utts]
@@ -186,9 +214,32 @@ def main() -> None:
             m.update({"duration_ratio": m["frames_syn"] / max(1, m["frames_ref"]), "f0_mean_diff_st": mu_s - mu_r,
                       "f0_range_ratio": sd_s / sd_r if sd_r and sd_r == sd_r and sd_r > 0 else float("nan")})
 
+        if args.mode == "free" and args.system == "model":
+            # Gap classes at boundaries inside the utterance (the final punctuation is left out).
+            tokens = batch["tokens"]
+            bnd = boundary_mask(tokens, sequence_mask(batch["x_lengths"], tokens["sym"].shape[1]))
+            c_ref = break_targets(model.align(batch, cfg.train.mas_backend), bnd, frame_ms, break_ms)[0].cpu().numpy()
+            c_syn = break_targets(res["durations"], bnd, frame_ms, break_ms)[0].cpu().numpy()
+            sym, wi = tokens["sym"][0].cpu().numpy(), tokens["word_idx"][0].cpu().numpy()
+            words = np.flatnonzero(wi >= 0)
+            inner = (c_ref >= 0) & (np.arange(len(sym)) < (words.max() if len(words) else 0))
+            for kind, sel in (("spaces", inner & (sym == WB)), ("punctuation", inner & (sym != WB))):
+                np.add.at(confusion[kind], (c_ref[sel], c_syn[sel]), 1)
+            spaces = inner & (sym == WB)
+            if spaces.any():
+                m["pause_rate_ref"] = float((c_ref[spaces] >= 1).mean())
+                m["pause_rate_syn"] = float((c_syn[spaces] >= 1).mean())
+
         if use_syllables and ref is not None:
             ts = tok(r["text"])
             S = ts.n_syllables
+            # phrases as tone discovery measured them: punctuation plus the spaces where
+            # the speaker paused (spoken), or punctuation only (text)
+            if clf is None or getattr(clf, "phrases", "spoken") == "spoken":
+                final = syllable_phrase_final(ts.sym, ts.role, ts.syl_idx,
+                                              ref["durations"][0].float().cpu().numpy(), S, frame_ms, break_ms)
+            else:
+                final = np.array([s.phrase_final for s in ts.syllables], dtype=bool)
             starts = ref["starts"][0, :S].float().cpu().numpy()
             ends = ref["ends"][0, :S].float().cpu().numpy()
             c_syn, v_syn = contours_from_f0(f0_syn, starts, ends, n_points, spk_f0["lf0_mean"])
@@ -197,12 +248,11 @@ def main() -> None:
             if ok.any():
                 m["contour_rmse_st"] = float(np.sqrt(np.mean((c_syn[ok] - c_ref[ok]) ** 2)))
             if clf is not None:
-                phrase = phrase_index([s.phrase_final for s in ts.syllables])
+                phrase = phrase_index(final)
                 f_syn, val_syn, _ = contour_features(c_syn, starts, ends, v_syn, phrase, frame_rate,
                                                      clf.min_voiced, clf.min_frames)
                 f_ref, val_ref, _ = contour_features(c_ref, starts, ends, v_ref, phrase, frame_rate,
                                                      clf.min_voiced, clf.min_frames)
-                final = np.array([s.phrase_final for s in ts.syllables], dtype=bool)
                 lab_syn, _ = clf.classify(f_syn, val_syn)
                 lab_ref, _ = clf.classify(f_ref, val_ref & ~final)
                 both = (lab_syn >= 0) & (lab_ref >= 0)
@@ -217,7 +267,8 @@ def main() -> None:
     print()
 
     keys = (["f0_rmse_cents", "f0_corr", "vuv_error", "mcd_mel", "logmel_l1", "contour_rmse_st", "tone_acc"]
-            if args.mode == "tf" else ["duration_ratio", "f0_mean_diff_st", "f0_range_ratio"])
+            if args.mode == "tf" else ["duration_ratio", "f0_mean_diff_st", "f0_range_ratio", "pause_rate_ref",
+                                       "pause_rate_syn"])
     summary = {"system": args.system, "mode": args.mode, "ckpt": str(args.ckpt), "split": args.split,
                "n_utts": len(rows), "vocoder": voc.source, "overall": aggregate(rows, keys),
                "by_speaker": {s: aggregate([r for r in rows if r["speaker"] == s], keys)
@@ -227,6 +278,9 @@ def main() -> None:
     for key in ("neutral", "emotional"):
         if tone_hits[f"{key}_n"]:
             summary[f"tone_acc_{key}_pooled"] = tone_hits[f"{key}_hits"] / tone_hits[f"{key}_n"]
+    breaks = {kind: break_summary(conf, names) for kind, conf in confusion.items() if conf.sum()}
+    if breaks:
+        summary["breaks"] = breaks
     (out / "metrics.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False), encoding="utf-8")
     cols = sorted({k for r in rows for k in r}, key=lambda k: (k not in ("id", "speaker", "style"), k))
     with open(out / "per_utterance.csv", "w", newline="", encoding="utf-8") as fh:
@@ -237,6 +291,9 @@ def main() -> None:
     for key in ("neutral", "emotional"):
         if f"tone_acc_{key}_pooled" in summary:
             print(f"tone accuracy ({key} styles, pooled): {summary[f'tone_acc_{key}_pooled']:.3f}")
+    for kind, b in summary.get("breaks", {}).items():
+        print(f"gaps at {kind} (n={b['n']}): class accuracy {b['class_acc']:.3f}, pause F1 {b['pause_f1']:.3f}, "
+              f"pause rate {b['pause_rate_syn']:.2f} synthesized vs {b['pause_rate_ref']:.2f} recorded")
     print(f"wrote {out}/metrics.json and per_utterance.csv")
 
 

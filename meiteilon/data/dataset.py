@@ -13,7 +13,24 @@ from torch.utils.data import Dataset, Sampler
 from ..audio import interpolate_lf0
 from ..frontend.tokenizer import Tokenizer
 
-TOKEN_KEYS = ("sym", "role", "sylpos", "tone_mark", "syl_idx")
+TOKEN_KEYS = ("sym", "role", "sylpos", "tone_mark", "syl_idx", "word_idx")
+PAUSE_DROP = 4.0  # natural log of mel magnitude: about 35 dB below the utterance's loud frames
+
+
+def pause_frames(log_mel: torch.Tensor, min_frames: int, drop: float = PAUSE_DROP) -> torch.Tensor:
+    """Frames inside a pause: a stretch of at least `min_frames` frames whose energy
+    is `drop` or more below the utterance's loud frames (95th percentile).
+
+    log_mel: [n_mels, T], natural log, not normalized. Returns [T] bool.
+    """
+    energy = torch.logsumexp(log_mel.float(), 0)
+    quiet = (energy < torch.quantile(energy, 0.95) - drop).numpy().astype(np.int8)
+    edges = np.diff(np.concatenate([[0], quiet, [0]]))
+    out = np.zeros(len(quiet), dtype=bool)
+    for start, end in zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)):
+        if end - start >= min_frames:
+            out[start:end] = True
+    return torch.from_numpy(out)
 
 
 def read_manifest(path: str | Path) -> list[dict]:
@@ -22,9 +39,14 @@ def read_manifest(path: str | Path) -> list[dict]:
 
 
 class TTSDataset(Dataset):
+    """Utterances of one split. `min_pause_frames` > 0 adds a "pause" mask of the
+    frames inside pauses of at least that many frames (`pause_frames`); the
+    alignment keeps those frames on spaces and punctuation."""
+
     def __init__(self, data_dir: str | Path, split: str, tokenizer: Tokenizer, stats: dict,
-                 tone_labels: dict | None = None, rows: list[dict] | None = None):
+                 tone_labels: dict | None = None, rows: list[dict] | None = None, min_pause_frames: int = 8):
         self.root = Path(data_dir)
+        self.min_pause_frames = min_pause_frames
         self.rows = rows if rows is not None else read_manifest(self.root / f"{split}.jsonl")
         self.tok = tokenizer
         self.mel_mean = torch.tensor(stats["mel_mean"], dtype=torch.float32)[:, None]
@@ -52,6 +74,10 @@ class TTSDataset(Dataset):
         r = self.rows[i]
         tok = self.tokens(i)
         mel = torch.from_numpy(np.load(self.root / r["mel"]).astype(np.float32))
+        if self.min_pause_frames > 0:
+            pause = pause_frames(mel, self.min_pause_frames)
+        else:
+            pause = torch.zeros(mel.shape[1], dtype=torch.bool)
         mel = (mel - self.mel_mean) / self.mel_std
         f0 = np.load(self.root / r["f0"])[: mel.shape[1]]
         lf0, vuv = interpolate_lf0(f0)
@@ -64,7 +90,8 @@ class TTSDataset(Dataset):
             tone[:] = labels
         return {
             "id": r["id"], "tokens": {k: tok[k] for k in TOKEN_KEYS}, "n_syllables": n_syl,
-            "mel": mel, "lf0": torch.from_numpy(lf0n.astype(np.float32)), "vuv": torch.from_numpy(vuv),
+            "mel": mel, "pause": pause, "lf0": torch.from_numpy(lf0n.astype(np.float32)),
+            "vuv": torch.from_numpy(vuv),
             "speaker": self.spk2id.get(r["speaker"], 0), "style": self.style2id.get(r["style"], 0),
             "tone": torch.from_numpy(tone),
         }
@@ -79,9 +106,11 @@ def collate(items: list[dict]) -> dict:
     n_mels = items[0]["mel"].shape[0]
     tokens = {k: torch.zeros(B, N, dtype=torch.long) for k in TOKEN_KEYS}
     tokens["syl_idx"].fill_(-1)
+    tokens["word_idx"].fill_(-1)
     mel = torch.zeros(B, n_mels, T)
     lf0 = torch.zeros(B, T)
     vuv = torch.zeros(B, T, dtype=torch.bool)
+    pause = torch.zeros(B, T, dtype=torch.bool)
     tone = torch.full((B, S), -1, dtype=torch.long)
     for b, it in enumerate(items):
         n, t = int(x_len[b]), int(y_len[b])
@@ -90,10 +119,12 @@ def collate(items: list[dict]) -> dict:
         mel[b, :, :t] = it["mel"]
         lf0[b, :t] = it["lf0"][:t]
         vuv[b, :t] = it["vuv"][:t]
+        if "pause" in it:
+            pause[b, :t] = it["pause"][:t]
         tone[b, : it["n_syllables"]] = it["tone"]
     return {
         "ids": [it["id"] for it in items], "tokens": tokens, "x_lengths": x_len, "y_lengths": y_len,
-        "mel": mel, "lf0": lf0, "vuv": vuv, "tone": tone,
+        "mel": mel, "pause": pause, "lf0": lf0, "vuv": vuv, "tone": tone,
         "n_syllables": torch.tensor([it["n_syllables"] for it in items]),
         "speaker": torch.tensor([it["speaker"] for it in items]),
         "style": torch.tensor([it["style"] for it in items]),

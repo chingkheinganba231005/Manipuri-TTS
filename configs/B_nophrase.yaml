@@ -1,0 +1,8 @@
+# Ablation: B without phrasing. Every space is an ordinary token whose length
+# the duration predictor regresses; no gap classes, no spoken-phrase positions.
+# Compared with B it shows what phrasing adds (pause placement, rhythm, MOS).
+inherit: B_parser.yaml
+model:
+  phrasing: false
+train:
+  out_dir: runs/B_nophrase

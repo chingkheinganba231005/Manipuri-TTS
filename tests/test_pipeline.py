@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import runpy
+import signal
 import sys
 from pathlib import Path
 
@@ -92,6 +94,7 @@ def test_train_and_resume(corpus: Path, baseline: Path):
         assert (baseline / name).exists(), name
     logged = _log(baseline, "train")
     assert logged and all(math.isfinite(r["total"]) for r in logged)
+    assert all(math.isfinite(r["break"]) for r in logged)  # phrasing is on by default
     assert _log(baseline, "val")
     assert list((baseline / "samples").rglob("*.png"))
     cfg = load_config([str(baseline / "config.yaml")], ["train.max_steps=8"])
@@ -99,12 +102,42 @@ def test_train_and_resume(corpus: Path, baseline: Path):
     assert load_checkpoint(baseline / "last.pt")["step"] == 8
 
 
+def test_timed_saves_and_sigterm(corpus: Path, tmp_path: Path, monkeypatch, capsys):
+    import meiteilon.train as train_module
+    out = tmp_path / "B_nophrase"
+    overrides = _train_overrides(corpus, out, steps=4) + ["train.save_every=1000", "train.save_every_minutes=1e-6"]
+    handler = signal.getsignal(signal.SIGTERM)
+    train(load_config([str(CONFIGS / "B_nophrase.yaml"), str(CONFIGS / "debug_tiny.yaml")], overrides), device="cpu")
+    assert "saved last.pt at step 3" in capsys.readouterr().out   # by time, between step snapshots
+    assert [p.name for p in out.glob("step_*.pt")] == ["step_0000004.pt"]  # the snapshot at the end
+    assert load_checkpoint(out / "last.pt")["step"] == 4
+    assert "break" not in _log(out, "train")[-1]                    # trained without phrasing
+    assert signal.getsignal(signal.SIGTERM) is handler
+
+    # a terminated run saves last.pt like an interrupted one
+    log = train_module.Logger.log
+
+    def log_then_terminate(self, step, values, prefix):
+        log(self, step, values, prefix)
+        if prefix == "train" and step >= 6:
+            os.kill(os.getpid(), signal.SIGTERM)
+
+    monkeypatch.setattr(train_module.Logger, "log", log_then_terminate)
+    with pytest.raises(KeyboardInterrupt):
+        train(load_config([str(out / "config.yaml")], ["train.max_steps=20", "train.save_every_minutes=0"]),
+              device="cpu")
+    assert load_checkpoint(out / "last.pt")["step"] == 6
+    assert not list(out.glob("*.tmp"))
+    assert signal.getsignal(signal.SIGTERM) is handler
+
+
 @pytest.fixture(scope="module")
 def tones(corpus: Path, baseline: Path, tmp_path_factory) -> Path:
     out = tmp_path_factory.mktemp("tones")
+    # A few training steps give a rough alignment with very short rhymes, hence --min_frames 1.
     argv = ["discover", "--ckpt", str(baseline / "last.pt"), "--data_dir", str(corpus), "--out", str(out),
-            "--k", "2", "--k_max", "2", "--min_count", "1", "--min_posterior", "0.5", "--num_workers", "0",
-            "--device", "cpu"]
+            "--k", "2", "--k_max", "2", "--min_count", "1", "--min_posterior", "0.5", "--min_frames", "1",
+            "--num_workers", "0", "--device", "cpu"]
     old = sys.argv
     sys.argv = argv
     try:
@@ -122,6 +155,10 @@ def test_tone_discovery(corpus: Path, tones: Path):
     assert any(t >= 0 for seq in labels["labels"].values() for t in seq)
     for name in ("tone_model.pkl", "tone_report.md", "tone_report.json", "tone_lexicon.tsv"):
         assert (tones / name).exists(), name
+    pauses = json.loads((tones / "tone_report.json").read_text(encoding="utf-8"))["pauses"]
+    assert pauses["spoken_phrases"] and pauses["spaces"] > 0 and 0 <= pauses["share"] <= 1
+    assert pauses["pause_frames"] > 0 and pauses["on_boundaries"] > 0.9   # the fake corpus pauses between words
+    assert "aligned to a space" in (tones / "tone_report.md").read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="module")
@@ -148,7 +185,16 @@ def test_synthesize_and_export(full: Path, tmp_path: Path):
         assert mel.shape[0] == MelConfig().n_mels and mel.shape[1] > 0
         assert bool(mel.isfinite().all())
     table = tts.explain("ꯑꯩ ꯌꯨꯝꯗ ꯆꯠꯂꯤ꯫")
-    assert "syllable" in table and "ꯌꯨꯝ" in table
+    assert "syllable" in table and "ꯌꯨꯝ" in table and "gap_after" in table
+    # gaps forced by word number (counted over the whole text) reach the model
+    _, _, details = tts("ꯑꯩ ꯌꯨꯝꯗ ꯆꯠꯂꯤ꯫ ꯅꯪ ꯀꯗꯥꯏꯗ ꯆꯠꯂꯤꯕꯒꯦ?", n_steps=2, return_details=True,
+                        breaks={0: "long", 1: "none", 3: 2})
+    first, second = details["sentences"]
+    assert first["breaks"][0, first["tokens"].sym == 4].tolist() == [2, 0]   # spaces after words 0 and 1
+    assert second["breaks"][0, second["tokens"].sym == 4].tolist()[0] == 2   # word 3 = 1st of the 2nd sentence
+    assert "long" in tts.explain("ꯑꯩ ꯌꯨꯝꯗ ꯆꯠꯂꯤ꯫", breaks="0:long").splitlines()[2]
+    with pytest.raises(ValueError):
+        tts("ꯑꯩ ꯌꯨꯝꯗ ꯆꯠꯂꯤ꯫", breaks={7: "long"})
 
     dst = tmp_path / "E_small.pt"
     old = sys.argv

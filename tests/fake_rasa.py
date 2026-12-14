@@ -3,8 +3,9 @@
 Audio is synthetic but speech-like: every syllable from the frontend's parse is
 rendered as a consonant burst plus a formant-filtered glottal source, and each
 syllable of each word carries a fixed hidden "tone" (level or falling) so tone
-discovery has a lexical pattern to find. Used by the pipeline test and for
-trying the scripts without downloading the corpus.
+discovery has a lexical pattern to find. Some words are followed by a short or
+a long pause (fixed per word) so that phrasing has gaps to learn. Used by the
+pipeline test and for trying the scripts without downloading the corpus.
 
     python tests/fake_rasa.py --out /tmp/fake_rasa/Manipuri
 """
@@ -34,6 +35,11 @@ STYLES = ["NEWS", "BOOK", "ANGER"]
 
 def _tone(word: str, k: int) -> int:
     return int(hashlib.md5(f"{word}/{k}".encode()).hexdigest(), 16) % 2
+
+
+def _gap(word: str) -> float:
+    """Pause after a word inside a sentence: none for half the words, else short or long."""
+    return (0.0, 0.0, 0.18, 0.4)[int(hashlib.md5(f"{word}/gap".encode()).hexdigest(), 16) % 4]
 
 
 def _formant_filter(x: np.ndarray, freqs: tuple, sr: int) -> np.ndarray:
@@ -75,6 +81,8 @@ def render(text: str, speaker: str, style: str, rng: random.Random) -> np.ndarra
         out.append(voiced / (np.abs(voiced).max() + 1e-9) * (0.6 if style == "ANGER" else 0.35))
         if s.phrase_final and i < n - 1:
             out.append(np.zeros(int(0.2 * SR)))
+        elif s.index_in_word == s.n_in_word - 1 and i < n - 1 and _gap(word_of[s.word_index]):
+            out.append(np.zeros(int(_gap(word_of[s.word_index]) * SR)))
     out.append(np.zeros(int(0.2 * SR)))
     wav = np.concatenate(out).astype(np.float32)
     return wav + np.random.default_rng(rng.randrange(1 << 30)).standard_normal(len(wav)).astype(np.float32) * 1e-3

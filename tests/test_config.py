@@ -20,6 +20,22 @@ def test_inherit_and_overrides():
     assert cfg.model.n_tones == 3
 
 
+def test_phrasing_settings_and_ablation():
+    cfg = load_config([str(CONFIGS / "B_parser.yaml")])
+    assert cfg.model.phrasing is True and [float(v) for v in cfg.model.break_ms] == [80.0, 300.0]
+    assert cfg.model.pause_penalty == 1.0
+    cfg = load_config([str(CONFIGS / "B_nophrase.yaml")], ["model.break_ms=[60, 250, 600]"])
+    assert cfg.model.phrasing is False and cfg.model.prosody == "none"
+    assert cfg.train.out_dir == "runs/B_nophrase" and cfg.model.break_ms == [60, 250, 600]
+    assert cfg.model.pause_penalty == 1.0   # the ablation aligns pauses the same way
+
+
+def test_every_config_loads():
+    for path in sorted(CONFIGS.glob("*.yaml")):
+        if path.name != "debug_tiny.yaml":
+            assert load_config([str(path)]).model.n_mels == 100, path.name
+
+
 def test_later_files_win():
     cfg = load_config([str(CONFIGS / "E_full.yaml"), str(CONFIGS / "debug_tiny.yaml")])
     assert cfg.model.d_model == 64 and cfg.model.prosody == "flow"

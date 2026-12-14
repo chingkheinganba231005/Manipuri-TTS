@@ -26,6 +26,9 @@ class ModelConfig:
     prosody_context_layers: int = 2
     prosody_flow_layers: int = 3
     min_voiced_ratio: float = 0.5      # rhymes below this are not used as contour targets
+    phrasing: bool = True              # break classes at word boundaries + word positions in spoken phrases
+    break_ms: list = field(default_factory=lambda: [80.0, 300.0])  # gap classes: none < 80 <= short < 300 <= long
+    pause_penalty: float = 1.0         # alignment cost (nats per mel bin) of a pause frame off a space/punctuation; 0 = off
     cond_dim: int = 256
     dec_dim: int = 384
     dec_blocks: int = 10
@@ -39,6 +42,7 @@ class ModelConfig:
     w_cfm: float = 1.0
     w_prosody: float = 1.0
     w_tone: float = 0.3
+    w_break: float = 1.0
 
 
 @dataclass
@@ -59,7 +63,8 @@ class TrainConfig:
     num_workers: int = 4
     log_every: int = 50
     val_every: int = 2000
-    save_every: int = 2000
+    save_every: int = 10000            # last.pt + an EMA snapshot (step_XXXXXXX.pt) every N steps
+    save_every_minutes: float = 30.0   # also last.pt every N minutes (0 = off): bounds what a disconnect loses
     keep_last: int = 3
     synth_every: int = 10000
     n_synth: int = 4                   # validation sentences rendered at each synth step

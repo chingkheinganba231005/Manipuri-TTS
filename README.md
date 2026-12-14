@@ -1,7 +1,7 @@
 # MeiteiLon TTS: text-to-speech for Manipuri in Meitei Mayek
 
-MeiteiLon TTS reads Meitei Mayek natively and models Manipuri's syllable tones. It is trained on the
-Manipuri part of [ai4bharat/Rasa](https://huggingface.co/datasets/ai4bharat/Rasa) (two speakers,
+MeiteiLon TTS reads Meitei Mayek natively, groups words into spoken phrases the way speakers do, and
+models Manipuri's syllable tones. It is trained on the Manipuri part of [ai4bharat/Rasa](https://huggingface.co/datasets/ai4bharat/Rasa) (two speakers,
 about 51 hours of studio recordings, neutral and emotional styles).
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/chingkheinganba231005/Manipuri-TTS/blob/main/notebooks/MeiteiLon_TTS_Colab.ipynb)
@@ -11,6 +11,10 @@ about 51 hours of studio recordings, neutral and emotional styles).
   punctuation. One token per sound, with factorized role features.
 * **Learned alignment.** Monotonic Alignment Search plus a duration predictor, so no external
   aligner or lexicon is needed.
+* **Phrasing.** Every space is written the same, but speakers join some words into one quick block
+  and pause between others. The model gives every space and punctuation mark a gap class (joined,
+  short pause, long pause), learned from the pauses in the recordings without labels, and conditions
+  timing, pitch and the decoder on the resulting spoken phrases. Gaps can be forced word by word.
 * **Syllable prosody.** Each syllable's rhyme pitch contour is predicted explicitly, by regression or
   by a flow-matching model. Optional pseudo-tones are discovered from the recordings and checked for
   lexical consistency.
@@ -54,6 +58,9 @@ python -m meiteilon.train --config configs/E_full.yaml
 python -m meiteilon.synthesize --ckpt runs/E_full/best.pt --text "ꯃꯅꯤꯄꯨꯔ ꯑꯁꯤ ꯑꯐꯕ ꯂꯩꯕꯥꯛ ꯑꯃꯅꯤ꯫" --out hello.wav
 ```
 
+Training saves `last.pt` every 30 minutes, every 10,000 steps and when it is stopped, and the same
+command continues from it. On Colab the runs folder lives on Google Drive.
+
 Any config value can be overridden: `--set train.max_frames_per_batch=20000 train.lr=1e-4`. A tiny
 model for checking the pipeline: add `configs/debug_tiny.yaml` after the variant's config.
 
@@ -64,14 +71,15 @@ from meiteilon.synthesize import MeiteiLonTTS
 
 tts = MeiteiLonTTS("runs/E_full/best.pt")
 wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", speaker="M")   # style=...: one of tts.styles
-print(tts.explain("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫"))   # parse, pseudo-tones and durations per syllable
+print(tts.explain("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫"))   # parse, pseudo-tones, durations and the gap after each word
+wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", breaks={0: "long"})   # force a long pause after word 0
 ```
 
 ## Other tools
 
 | | |
 |---|---|
-| `python -m meiteilon.evaluate` | objective metrics on the test split (F0, voicing, mel distortion, contour error, tone accuracy) |
+| `python -m meiteilon.evaluate` | objective metrics on the test split (F0, voicing, mel distortion, contour error, tone accuracy, pauses between words) |
 | `python -m meiteilon.vocoder` | resynthesize recordings to check the vocoder |
 | `scripts/audit_text.py` | review sheets for native speakers (parses, number words, loanwords) |
 | `scripts/prepare_bigvgan_finetune.py` | set up BigVGAN fine-tuning (recordings, then ground-truth-aligned mels) |
@@ -85,10 +93,10 @@ print(tts.explain("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫"))   # par
 meiteilon/
   frontend/     normalizer, numbers, syllable parser, tokenizer
   data/         Rasa preparation, dataset and batching
-  model/        encoder, alignment, syllable prosody, flow-matching decoder
+  model/        encoder, alignment, phrasing, syllable prosody, flow-matching decoder
   tone/         pseudo-tone features and discovery
   train.py  synthesize.py  evaluate.py  vocoder.py  config.py  audio.py  utils.py
-configs/        B_parser (baseline), A/C/D ablations, E_full, debug_tiny
+configs/        B_parser (baseline), A/B_nophrase/C/D ablations, E_full, debug_tiny
 scripts/        text audit, vocoder fine-tuning, export, listening test
 notebooks/      Colab notebook
 tests/          unit tests and an end-to-end pipeline test on synthetic data

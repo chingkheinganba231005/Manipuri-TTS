@@ -43,14 +43,22 @@ These ideas were right and are the core of MeiteiLon TTS:
 
 ## New in MeiteiLon TTS
 
+* Phrasing: every space and punctuation mark gets a gap class (joined, short
+  pause, long pause) learned from the recordings' pauses without labels; the
+  resulting spoken phrases condition timing, pitch and the decoder, and tone
+  discovery removes declination per spoken phrase. The alignment finds the
+  pauses in the audio and keeps them on spaces and punctuation, where a plain
+  learned alignment hands them to the neighbouring vowels.
 * Factorized token features (symbol, role, syllable position, Lum Iyek) and a
   fixed, script-defined vocabulary.
 * A prosody module at the syllable level: pooled syllable states, a context
   Conformer over syllables, a pseudo-tone head, and a choice of regression or
   flow for rhyme contours.
-* An ablation ladder (A to E) to show what each idea contributes.
+* An ablation ladder (A to E, plus B without phrasing) to show what each idea
+  contributes.
 * Evaluation: frame-aligned pitch metrics, tone accuracy using the discovered
   classes, free-running prosody statistics, and a blind MOS kit for native
   listeners.
-* Engineering for Colab: resumable runs, atomic checkpoints, a thin notebook,
-  fast F0 (Praat) so that data preparation takes minutes, not hours.
+* Engineering for Colab: resumable runs saved to Drive every 30 minutes and on
+  interruption, atomic checkpoints, a thin notebook, fast F0 (Praat) so that
+  data preparation takes minutes, not hours.

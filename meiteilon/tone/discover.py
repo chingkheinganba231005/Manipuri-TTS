@@ -8,7 +8,10 @@ often misused). The labels are therefore discovered from the recordings:
 
   1. Align every utterance with the baseline model (MAS on its prior).
   2. Sample a P-point log-F0 contour over each rhyme, in semitones relative to
-     the speaker, and remove each phrase's declination line.
+     the speaker, and remove each phrase's declination line. Phrases are the
+     spoken ones: they end at punctuation and at every space where the
+     speaker paused (from the alignment, model.break_ms); --phrases text uses
+     punctuation only.
   3. Describe each syllable by height, slope, curvature and height relative to
      its neighbours (meiteilon.tone.features).
   4. Fit a Gaussian mixture on syllables from neutral styles that are not
@@ -38,8 +41,9 @@ import torch
 from torch.utils.data import DataLoader
 
 from ..data.dataset import FrameBudgetSampler, TTSDataset, collate, to_device
-from ..frontend.tokenizer import RHYME_ROLES, SYLPOS, Tokenizer
+from ..frontend.tokenizer import BOS, EOS, R_BREAK, RHYME_ROLES, SYLPOS, WB, Tokenizer
 from ..model.modules import sequence_mask
+from ..model.phrasing import syllable_phrase_final
 from ..model.prosody import mean_over_spans, rhyme_spans, sample_contour, syllable_masks
 from ..utils import default_device, load_model
 from .features import FEATURE_NAMES, SEMITONES_PER_LOG, ToneClassifier, coda_class, contour_features, phrase_index
@@ -72,11 +76,15 @@ def syllable_contours(model, batch: dict, n_points: int, mas_backend: str = "aut
 
 
 def utterance_table(ts, speaker_std: float, contour: np.ndarray, starts: np.ndarray, ends: np.ndarray,
-                    voiced: np.ndarray, frame_rate: float, min_voiced: float, min_frames: int) -> dict:
-    """Per-syllable features and metadata of one utterance (contour in normalized log-F0)."""
+                    voiced: np.ndarray, frame_rate: float, min_voiced: float, min_frames: int,
+                    phrase_final: np.ndarray | None = None) -> dict:
+    """Per-syllable features and metadata of one utterance (contour in normalized log-F0).
+    phrase_final: which syllables end a spoken phrase (default: before punctuation)."""
     n = ts.n_syllables
     st = contour[:n] * speaker_std * SEMITONES_PER_LOG
-    phrase = phrase_index([s.phrase_final for s in ts.syllables])
+    if phrase_final is None:
+        phrase_final = np.array([s.phrase_final for s in ts.syllables], dtype=bool)
+    phrase = phrase_index(phrase_final)
     feats, valid, resid = contour_features(st, starts[:n], ends[:n], voiced[:n], phrase, frame_rate,
                                            min_voiced, min_frames)
     return {"feats": feats, "valid": valid, "resid": resid, "phrase": phrase,
@@ -84,16 +92,23 @@ def utterance_table(ts, speaker_std: float, contour: np.ndarray, starts: np.ndar
 
 
 def collect(model, meta: dict, data_dir: str, splits: list[str], device, batch_frames: int, n_points: int,
-            min_voiced: float, min_frames: int, mas_backend: str, max_utts: int = 0, num_workers: int = 2) -> dict:
+            min_voiced: float, min_frames: int, mas_backend: str, max_utts: int = 0, num_workers: int = 2,
+            spoken_phrases: bool = True) -> dict:
+    """Align every utterance and tabulate its syllables. Phrases end at punctuation
+    and, with spoken_phrases, at spaces where the recording has a pause."""
     tok = Tokenizer(meta["tokenizer"])
     frame_rate = meta["mel"]["sample_rate"] / meta["mel"]["hop_length"]
+    frame_ms = 1000.0 / frame_rate
+    break_ms = model.cfg.break_ms
+    n_spaces = n_paused = 0
+    n_pause = n_held = 0  # silences of break_ms[0] or more, and how many of their frames sit on boundaries
     cols: dict[str, list] = defaultdict(list)
     utts: list[dict] = []
     for split in splits:
         path = Path(data_dir) / f"{split}.jsonl"
         if not path.exists():
             continue
-        ds = TTSDataset(data_dir, split, tok, meta)
+        ds = TTSDataset(data_dir, split, tok, meta, min_pause_frames=model.min_pause_frames)
         if max_utts:
             ds.rows = ds.rows[:max_utts]
         rows = {r["id"]: r for r in ds.rows}
@@ -104,12 +119,27 @@ def collect(model, meta: dict, data_dir: str, splits: list[str], device, batch_f
             batch = to_device(batch, device)
             res = syllable_contours(model, batch, n_points, mas_backend)
             res = {k: v.float().cpu().numpy() for k, v in res.items()}
+            pause = batch["pause"].cpu().numpy()
             for b, uid in enumerate(batch["ids"]):
                 r = rows[uid]
                 ts = tok(r["text"])
                 std = meta["f0"].get(r["speaker"], next(iter(meta["f0"].values())))["lf0_std"]
+                dur = res["durations"][b][: len(ts.sym)]
+                spaces = ts.sym == WB
+                n_spaces += int(spaces.sum())
+                n_paused += int((dur[spaces] * frame_ms >= float(break_ms[0])).sum())
+                holds = spaces | (ts.role == R_BREAK) | (ts.sym == BOS) | (ts.sym == EOS)
+                held = np.repeat(holds, dur.astype(np.int64))
+                p = pause[b][: len(held)]
+                n_pause += int(p.sum())
+                n_held += int(held[p].sum())
+                if spoken_phrases:
+                    final = syllable_phrase_final(ts.sym, ts.role, ts.syl_idx, dur, ts.n_syllables, frame_ms,
+                                                  break_ms)
+                else:
+                    final = np.array([s.phrase_final for s in ts.syllables], dtype=bool)
                 t = utterance_table(ts, std, res["contour"][b], res["starts"][b], res["ends"][b],
-                                    res["voiced"][b], frame_rate, min_voiced, min_frames)
+                                    res["voiced"][b], frame_rate, min_voiced, min_frames, final)
                 u = len(utts)
                 utts.append({"id": uid, "split": split, "speaker": r["speaker"], "style": r["style"],
                              "n_syllables": ts.n_syllables})
@@ -125,7 +155,7 @@ def collect(model, meta: dict, data_dir: str, splits: list[str], device, batch_f
                     cols["pos"].append(SYLPOS[1 if s.n_in_word == 1 else 2 if s.index_in_word == 0 else
                                               4 if s.index_in_word == s.n_in_word - 1 else 3])
                     cols["index_in_word"].append(s.index_in_word)
-                    cols["phrase_final"].append(s.phrase_final)
+                    cols["phrase_final"].append(bool(final[k]))
                     cols["tone_mark"].append(s.tone_mark)
                     cols["speaker"].append(r["speaker"])
                     cols["emotional"].append(emo)
@@ -138,6 +168,12 @@ def collect(model, meta: dict, data_dir: str, splits: list[str], device, batch_f
         print()
     out = {k: np.asarray(v) for k, v in cols.items()}
     out["utts"] = utts
+    out["pauses"] = {"spaces": n_spaces, "paused": n_paused, "share": n_paused / max(1, n_spaces),
+                     "min_ms": float(break_ms[0]), "spoken_phrases": spoken_phrases,
+                     "pause_frames": n_pause, "on_boundaries": n_held / max(1, n_pause)}
+    if n_spaces and n_paused / n_spaces > 0.5:
+        print(f"warning: the alignment puts a pause at {n_paused / n_spaces:.0%} of all spaces. That usually means "
+              "the aligner is undertrained: train B longer, or use --phrases text")
     return out
 
 
@@ -236,6 +272,14 @@ def write_report(path_md: Path, rep: dict, names: list[str]) -> None:
     L = ["# Pseudo-tone discovery report", ""]
     L += [f"Syllables: {rep['n_syllables']} total, {rep['n_valid']} with enough voicing, "
           f"{rep['n_fit']} used to fit (neutral styles, not phrase-final).", ""]
+    pz = rep["pauses"]
+    L += [f"Phrases: {'spoken (punctuation and spaces with a pause)' if pz['spoken_phrases'] else 'punctuation only'}. "
+          f"The alignment has a pause of at least {pz['min_ms']:.0f} ms at {pz['share']:.1%} of "
+          f"{pz['spaces']} spaces. If that is most of them, the aligner is probably undertrained.",
+          "",
+          f"Silences of {pz['min_ms']:.0f} ms or more in the recordings: {pz['pause_frames']} frames, "
+          f"{pz['on_boundaries']:.1%} of them aligned to a space, a punctuation mark or a sentence edge. "
+          "Well below 100 % means pauses inside words or transcripts that do not match the audio.", ""]
     L += ["## Number of classes (BIC, lower is better)", "", "| K | BIC |", "|---|---|"]
     L += [f"| {k} | {v:.0f} |" for k, v in rep["bic"].items()]
     L += ["", f"Chosen K = {rep['k']} (BIC minimum at K = {rep['bic_best_k']}).", ""]
@@ -285,6 +329,9 @@ def main() -> None:
     ap.add_argument("--min_count", type=int, default=5, help="minimum occurrences for consistency and lexicon")
     ap.add_argument("--label_emotional", action="store_true", help="also label syllables in emotional styles")
     ap.add_argument("--label_phrase_final", action="store_true", help="also label phrase-final syllables")
+    ap.add_argument("--phrases", choices=["spoken", "text"], default="spoken",
+                    help="phrase ends: punctuation and spaces with a pause in the recording (spoken), "
+                         "or punctuation only (text)")
     ap.add_argument("--features", default=",".join(FEATURE_NAMES),
                     help=f"comma-separated subset of {','.join(FEATURE_NAMES)} (must include slope)")
     ap.add_argument("--max_fit", type=int, default=200_000)
@@ -303,7 +350,8 @@ def main() -> None:
         raise SystemExit("tone discovery needs syllables: use a checkpoint trained with tokenizer=parser")
 
     data = collect(model, meta, args.data_dir, args.splits, device, args.batch_frames, args.n_points,
-                   args.min_voiced, args.min_frames, cfg.train.mas_backend, args.max_utts, args.num_workers)
+                   args.min_voiced, args.min_frames, cfg.train.mas_backend, args.max_utts, args.num_workers,
+                   spoken_phrases=args.phrases == "spoken")
     features = tuple(f.strip() for f in args.features.split(",") if f.strip())
     if "slope" not in features or any(f not in FEATURE_NAMES for f in features):
         raise SystemExit(f"--features must include slope and use only {FEATURE_NAMES}")
@@ -315,6 +363,7 @@ def main() -> None:
                                                args.max_fit, features)
     clf = ToneClassifier(gmm, mean, std, mapping, args.min_posterior, args.n_points, args.min_voiced,
                          args.min_frames, label_names(args.k), features)
+    clf.phrases = args.phrases  # evaluation measures phrases the same way
     labelable = valid & (args.label_emotional | ~emotional) & (args.label_phrase_final | ~final)
     labels, conf = clf.classify(feats, labelable)
 
@@ -346,6 +395,7 @@ def main() -> None:
     lum_sel = labeled & data["tone_mark"].astype(bool)
     rep = {
         "n_syllables": int(len(labels)), "n_valid": int(valid.sum()), "n_fit": int(fit_sel.sum()),
+        "pauses": data["pauses"],
         "k": args.k, "bic": bic, "bic_best_k": int(min(bic, key=bic.get)) if bic else args.k,
         "clusters": clusters, "min_posterior": args.min_posterior,
         "lexical_consistency": {"observed": obs, "baseline_mean": b_mean, "baseline_std": b_std, "n": n_tok,

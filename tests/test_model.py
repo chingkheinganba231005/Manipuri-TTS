@@ -25,7 +25,7 @@ def make_batch(tokenizer, n_mels=20, tones=False, seed=0):
         T = 6 * len(ts) + 7 * i
         f0 = torch.rand(T, generator=g)
         items.append({
-            "id": f"u{i}", "tokens": {k: torch.from_numpy(v) for k, v in ts.as_dict().items() if k != "word_idx"},
+            "id": f"u{i}", "tokens": {k: torch.from_numpy(v) for k, v in ts.as_dict().items()},
             "n_syllables": ts.n_syllables, "mel": torch.randn(n_mels, T, generator=g),
             "lf0": torch.randn(T, generator=g), "vuv": f0 > 0.2, "speaker": i % 2, "style": i % 3,
             "tone": torch.randint(-1, 2, (ts.n_syllables,), generator=g) if tones else torch.full((ts.n_syllables,), -1),

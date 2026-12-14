@@ -7,6 +7,12 @@ Training resumes from <out_dir>/last.pt whenever it exists, so the same command
 continues a run after a Colab disconnect. `train.init_from` warm-starts a new
 run from another checkpoint (matching parameters only), e.g. E from B.
 
+last.pt is written every save_every_minutes (default 30) and every save_every
+steps, and when the run is interrupted (Ctrl-C, stopping the cell, SIGTERM), so
+a disconnect loses at most about half an hour. Writes are atomic: a crash during
+a save leaves the previous last.pt intact. With out_dir on Google Drive the
+checkpoints outlive the Colab runtime.
+
 Files in <out_dir>:
     config.yaml        the resolved configuration
     last.pt            full state (model, EMA, optimizer, schedule, step)
@@ -21,6 +27,10 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
+import shutil
+import signal
+import threading
 import time
 from collections import defaultdict
 from contextlib import nullcontext
@@ -34,6 +44,7 @@ from .audio import MelConfig
 from .config import Config, load_config
 from .data.dataset import FrameBudgetSampler, TTSDataset, collate, to_device
 from .frontend.tokenizer import Tokenizer
+from .model.phrasing import first_frame
 from .utils import (EMA, build_model, default_device, denormalize_mel, inference_state, load_checkpoint,
                     lr_factor, make_meta, rotate_checkpoints, save_checkpoint, seed_everything, warm_start)
 
@@ -59,6 +70,35 @@ def load_tone_labels(path: str | None) -> dict | None:
     with open(path, encoding="utf-8") as fh:
         data = json.load(fh)
     return data.get("labels", data)
+
+
+def interrupt_on_sigterm():
+    """SIGTERM -> KeyboardInterrupt in this process, so a terminated run saves
+    last.pt like an interrupted one. Returns a function that puts the previous
+    handler back. Does nothing outside the main thread (handlers can't be set)."""
+    if threading.current_thread() is not threading.main_thread():
+        return lambda: None
+    pid = os.getpid()
+
+    def handler(signum, frame):
+        if os.getpid() != pid:  # a forked worker: terminate as usual
+            signal.signal(signum, signal.SIG_DFL)
+            os.kill(os.getpid(), signum)
+            return
+        raise KeyboardInterrupt("SIGTERM")
+
+    prev = signal.signal(signal.SIGTERM, handler)
+    return lambda: signal.signal(signal.SIGTERM, signal.SIG_DFL if prev is None else prev)
+
+
+def warn_if_low_space(folder: Path, need_bytes: int) -> None:
+    try:
+        free = shutil.disk_usage(folder).free
+    except OSError:
+        return
+    if need_bytes and free < 2 * need_bytes:
+        print(f"[train] warning: {free / 1e9:.1f} GB free where checkpoints are saved, each last.pt is "
+              f"{need_bytes / 1e9:.1f} GB. On Google Drive, empty the trash (replaced checkpoints go there).")
 
 
 def param_groups(model: torch.nn.Module, weight_decay: float) -> list[dict]:
@@ -217,8 +257,10 @@ def train(cfg: Config, device: str | None = None) -> Path:
     if tone_labels and not mc.n_tones:
         print("[train] note: tone labels given but n_tones = 0; they are ignored")
 
-    train_set = TTSDataset(tc.data_dir, "train", tok, stats, tone_labels)
-    val_set = TTSDataset(tc.data_dir, "val", tok, stats, tone_labels)
+    frame_ms = 1000.0 * meta["mel"]["hop_length"] / meta["mel"]["sample_rate"]
+    min_pause = first_frame(float(mc.break_ms[0]), frame_ms)  # silences this long are pauses
+    train_set = TTSDataset(tc.data_dir, "train", tok, stats, tone_labels, min_pause_frames=min_pause)
+    val_set = TTSDataset(tc.data_dir, "val", tok, stats, tone_labels, min_pause_frames=min_pause)
     if len(train_set) == 0 or len(val_set) == 0:
         raise SystemExit(f"[train] empty split in {tc.data_dir}: train {len(train_set)}, val {len(val_set)} "
                          "utterances; prepare more data or raise --val_frac")
@@ -269,19 +311,39 @@ def train(cfg: Config, device: str | None = None) -> Path:
     print(f"[train] {n_params / 1e6:.1f}M parameters | device {dev} | precision {precision} | "
           f"train {len(train_set)} utts / {len(sampler)} batches | val {len(val_set)} utts")
 
-    def save(final: bool = False) -> None:
+    t_saved, snapshot_step = time.time(), -1
+
+    def save(snapshot: bool = True, must: bool = False) -> bool:
+        """last.pt (full state) and, with snapshot, step_XXXXXXX.pt (EMA weights).
+        A failed write (e.g. a full Drive) is reported and training goes on,
+        unless must is set. Returns whether the files were written."""
+        nonlocal t_saved, snapshot_step
         state = {"format": "meiteilon-tts-1", "model": model.state_dict(), "ema": ema.state_dict(),
                  "optimizer": opt.state_dict(), "scheduler": sched.state_dict(), "scaler": scaler.state_dict(),
                  "step": step, "epoch": epoch, "best": best, "config": cfg.to_dict(), "meta": meta}
-        save_checkpoint(last, state)
-        if not final:
-            save_checkpoint(out / f"step_{step:07d}.pt", inference_state(ema.state_dict(), cfg.to_dict(), meta, step))
-            rotate_checkpoints(out, tc.keep_last)
+        warn_if_low_space(out, last.stat().st_size if last.exists() else 0)
+        try:
+            save_checkpoint(last, state)
+            if snapshot:
+                save_checkpoint(out / f"step_{step:07d}.pt",
+                                inference_state(ema.state_dict(), cfg.to_dict(), meta, step))
+                rotate_checkpoints(out, tc.keep_last)
+                snapshot_step = step
+            return True
+        except OSError as e:
+            if must:
+                raise
+            print(f"[train] could not save at step {step}: {e}\n[train] training goes on, but until a save "
+                  "succeeds a disconnect loses the work since the last one: free some space", flush=True)
+            return False
+        finally:
+            t_saved = time.time()
 
     model.train()
     acc: dict[str, float] = defaultdict(float)
     n_acc, frames_acc, bad_steps = 0, 0, 0
     t_log = time.time()
+    restore_sigterm = interrupt_on_sigterm()
     try:
         while step < tc.max_steps:
             sampler.set_epoch(epoch)
@@ -332,10 +394,17 @@ def train(cfg: Config, device: str | None = None) -> Path:
                     print(f"[val] step {step} | " + " ".join(f"{k} {v:.4f}" for k, v in vals.items()), flush=True)
                     if vals["total"] < best:
                         best = vals["total"]
-                        save_checkpoint(out / "best.pt", inference_state(ema.state_dict(), cfg.to_dict(), meta, step))
+                        try:
+                            save_checkpoint(out / "best.pt",
+                                            inference_state(ema.state_dict(), cfg.to_dict(), meta, step))
+                        except OSError as e:
+                            print(f"[train] could not save best.pt: {e}", flush=True)
 
                 if step % tc.save_every == 0:
                     save()
+                elif tc.save_every_minutes > 0 and time.time() - t_saved >= 60 * tc.save_every_minutes:
+                    if save(snapshot=False):
+                        print(f"[train] saved last.pt at step {step}", flush=True)
 
                 if tc.synth_every and step % tc.synth_every == 0:
                     samples.write(ema.model, val_set, sample_idx, step, logger)
@@ -345,10 +414,14 @@ def train(cfg: Config, device: str | None = None) -> Path:
                     break
             epoch += 1
     except KeyboardInterrupt:
-        print("[train] interrupted; saving last.pt")
-        save(final=True)
+        print(f"[train] interrupted at step {step}; saving last.pt", flush=True)
+        save(snapshot=False, must=True)
+        print("[train] saved; run the same command again to continue", flush=True)
         raise
-    save()
+    finally:
+        restore_sigterm()
+    if snapshot_step != step:  # not saved at this very step already
+        save(must=True)
     logger.flush()
     print(f"[train] finished at step {step}; checkpoints in {out}")
     return out
