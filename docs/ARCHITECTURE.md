@@ -40,7 +40,7 @@ Preparation (`meiteilon.data.prepare_rasa`):
 speech recognizer before training (Emilia, He et al. 2024). Here AI4Bharat's
 Manipuri IndicConformer (section 7) transcribed 6,033 training recordings, a
 quarter of the set taken across all styles. Their pooled CER is 0.038, the
-same as the test recordings' 0.045, and half of them score 0.028 or better.
+same as the test recordings' 0.044 (section 7), and half of them score 0.028 or better.
 Only 9 score above 0.5, all one-word names of one or two syllables that the
 recognizer does not know. Of utterances with at least 20 letters, 8 (0.13 %)
 score above 0.3; reading them, these are dialogue lines in which the speaker
@@ -163,7 +163,8 @@ slightly better (correlation of rhyme height 0.666 against 0.662, of slope
 labelled syllables against 96.9 %), and on 400 test sentences the predicted
 gaps between words are as good (pause F1 0.691 against 0.690; the
 punctuation-only baseline gets 0.113). The gain sits on words the lexicon
-knows: on unseen words (9 % of syllables) neither model is better.
+knows: on words that never occur in the training transcripts (9 % of the
+syllables of those sentences) neither model is better.
 
 Linear probes say why. The BERT's state at a space predicts whether the
 speakers paused there (logistic regression trained on 2,000 utterances,
@@ -926,8 +927,11 @@ so more steps may be needed.
 * **Only Meitei Mayek is spoken.** Latin- or Bengali-script words in the input
   are dropped (and reported), not transliterated.
 * **Words outside the tone lexicon get a guess.** Tone is lexical and
-  unwritten, so for a word the lexicon does not cover (about 9 % of test
-  syllables) the model can only infer it from spelling and context. A linear
+  unwritten, so for a word the lexicon does not label the model can only
+  infer it from spelling and context. The lexicon labels 58 % of the
+  syllables of the test split (59 % in training: a word gets a label only
+  if it occurs at least five times), and 13 % of the test syllables belong to
+  words that never occur in the training transcripts. A linear
   probe on 54 k labelled syllables, trained on 80 % of the lexicon's words and
   scored on the other 20 %, puts that ceiling low: AUC 0.61 from
   MeiteiLon-BERT's features and 0.65 from a randomly initialized copy, which

@@ -7,7 +7,7 @@
 # Every synth_every steps the log prints [asr] CER and WER: AI4Bharat's Manipuri
 # speech recognizer on 24 synthesized validation sentences (needs the [asr]
 # extra). best_asr.pt keeps the most intelligible weights. The recordings score
-# about CER 0.045; once the CER stops falling, the run can be stopped early.
+# about CER 0.044; once the CER stops falling, the run can be stopped early.
 inherit: E_full.yaml
 model:
   text_bert: assets/meiteilon_bert.pt

@@ -3,8 +3,9 @@
 MeiteiLon TTS reads Meitei Mayek natively, groups words into spoken phrases the way speakers do, and
 models Manipuri's syllable tones. It is trained on the Manipuri part of
 [ai4bharat/Rasa](https://huggingface.co/datasets/ai4bharat/Rasa). That is two speakers and 51 hours of
-48 kHz studio recordings, 41 of them in the training split. The styles are neutral reading,
-conversation, commands, names and six emotions.
+48 kHz studio recordings. The styles are neutral reading, conversation, commands, names and six
+emotions. MeiteiLon trains on 41 of the hours; Rasa's test split and a 2 % validation set are held
+out.
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/chingkheinganba231005/Manipuri-TTS/blob/main/notebooks/MeiteiLon_TTS_Colab.ipynb)
 
@@ -87,7 +88,7 @@ references. [docs/REVIEW_v2.md](docs/REVIEW_v2.md) has what changed from the v2 
 * **Tested:**
   * Every stage runs end to end on a small synthetic corpus with the Rasa layout
     (`tests/fake_rasa.py`).
-  * 146 tests pass in under a minute on a CPU.
+  * 147 tests pass in under a minute on a CPU.
 * **Shown to work on real data at small scale:**
   * A model with the same recipe at a ninth of the size (4.8 M parameters) is training on the real
     corpus on a 4-core CPU.
@@ -142,12 +143,13 @@ rest on the full model, benchmarked the same way.
 
 Every 5,000 steps, a Manipuri speech recognizer transcribes 24 synthesized validation sentences:
 
-| step | 5,000 | 10,000 | 15,000 | recordings |
-|---|---|---|---|---|
-| CER | 0.461 | 0.233 | **0.156** | 0.045 |
-| WER | 0.846 | 0.592 | 0.429 | 0.19 |
+| step | 5,000 | 10,000 | 15,000 |
+|---|---|---|---|
+| CER | 0.461 | 0.233 | **0.156** |
+| WER | 0.846 | 0.592 | 0.429 |
 
-The character error rate fell from 0.46 to 0.16 in 10,000 steps and is still falling. The final run
+For comparison, the recordings themselves score CER 0.044 and WER 0.194 (60 test sentences). The
+character error rate fell from 0.46 to 0.16 in 10,000 steps and is still falling. The final run
 logs the same numbers and keeps the best weights in `best_asr.pt`.
 
 ## How it is validated
@@ -206,7 +208,7 @@ The intelligibility check during training:
 * Every 10,000 steps the final run prints `[asr] CER ... WER ...`. These are the speech recognizer's
   error rates on 24 synthesized validation sentences.
 * `best_asr.pt` keeps the most intelligible weights.
-* The recordings score about CER 0.045. Once the CER stops falling, the model has learned what it
+* The recordings themselves score CER 0.044. Once the CER stops falling, the model has learned what it
   can, and the run can be stopped early.
 
 Overrides and other runs:
@@ -267,7 +269,8 @@ All of this was measured on the real corpus. The details and numbers are in
   * Single syllables alone show no classes; words do.
 * **The tone of an unseen word cannot be guessed from its spelling** (section 9).
   * A probe on 54 k syllables reaches only AUC 0.61 to 0.65.
-  * So coverage has to come from the lexicon, which covers about 91 % of test syllables.
+  * So tone has to come from the lexicon. It labels 58 % of the syllables in the test sentences;
+    13 % belong to words that never occur in the training transcripts.
 * **Calibration fixes timing at no cost** (section 3.8).
   * Raw predictions are 9 % too fast, with too few pauses.
   * After calibration the duration ratio is 1.015, and pause F1 rises from 0.69 to 0.72.
