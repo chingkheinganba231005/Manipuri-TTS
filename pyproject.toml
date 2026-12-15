@@ -27,7 +27,7 @@ dependencies = [
 
 [project.optional-dependencies]
 world = ["pyworld>=0.3.4"]          # only for --f0_method harvest / dio
-asr = ["onnx-asr>=0.13"]            # only for the ASR intelligibility check (meiteilon.asr)
+asr = ["onnx-asr>=0.13", "onnxruntime>=1.17"]   # ASR intelligibility check (meiteilon.asr), DNSMOS (meiteilon.mos)
 dev = ["pytest>=7.4", "pyflakes>=3.0"]
 
 [tool.setuptools.packages.find]
