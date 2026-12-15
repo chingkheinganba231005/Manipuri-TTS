@@ -77,3 +77,18 @@ def test_prune_checkpoints(tmp_path):
     assert removed == {"g_05000000", "g_05005000", "g_05010000", "do_05000000", "do_05005000"}
     left = sorted(p.name for p in tmp_path.iterdir())
     assert left == ["bigvgan_generator.pt", "do_05010000", "do_05015000", "g_05015000", "g_05020000"]
+
+
+def test_precision_on_cpu(monkeypatch):
+    import torch
+
+    import meiteilon.train as train_module
+    cpu = torch.device("cpu")
+    assert train_module.resolve_precision("fp32", cpu) == "fp32"
+    monkeypatch.setattr(train_module, "cpu_has_bf16", lambda: True)
+    assert train_module.resolve_precision("bf16", cpu) == "bf16"     # AMX / AVX512-BF16: bf16 autocast
+    assert train_module.resolve_precision("fp16", cpu) == "fp32"
+    with train_module.autocast(cpu, "bf16"):
+        assert (torch.ones(2, 2) @ torch.ones(2, 2)).dtype == torch.bfloat16
+    monkeypatch.setattr(train_module, "cpu_has_bf16", lambda: False)
+    assert train_module.resolve_precision("bf16", cpu) == "fp32"     # emulated bf16 would be slower

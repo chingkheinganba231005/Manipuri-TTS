@@ -53,7 +53,21 @@ from .utils import (EMA, build_model, default_device, denormalize_mel, inference
                     warm_start)
 
 
+def cpu_has_bf16() -> bool:
+    """Native bfloat16 on this CPU (AMX or AVX512-BF16); emulated bf16 would be slower than fp32."""
+    for name in ("_is_amx_tile_supported", "_is_avx512_bf16_supported"):
+        probe = getattr(torch.cpu, name, None)
+        try:
+            if probe is not None and probe():
+                return True
+        except Exception:
+            pass
+    return False
+
+
 def resolve_precision(requested: str, device: torch.device) -> str:
+    if device.type == "cpu":
+        return "bf16" if requested == "bf16" and cpu_has_bf16() else "fp32"
     if device.type != "cuda":
         return "fp32"
     if requested == "bf16" and not torch.cuda.is_bf16_supported():
@@ -63,8 +77,10 @@ def resolve_precision(requested: str, device: torch.device) -> str:
 
 
 def autocast(device: torch.device, precision: str):
-    if device.type != "cuda" or precision == "fp32":
+    if precision == "fp32" or device.type not in ("cuda", "cpu"):
         return nullcontext()
+    if device.type == "cpu":
+        return torch.autocast("cpu", dtype=torch.bfloat16)
     return torch.autocast("cuda", dtype=torch.bfloat16 if precision == "bf16" else torch.float16)
 
 
