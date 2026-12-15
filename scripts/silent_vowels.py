@@ -1,6 +1,7 @@
 """Is the written inherent vowel spoken? Recordings against a trained model.
 
     python scripts/silent_vowels.py --ckpt runs/final/best_asr.pt --data_dir data/rasa_mni --n 2500
+    python scripts/silent_vowels.py ... --words "[ꯩꯧ]ꯔ[ꯕꯒ]" --detail     # only recordings with such words
 
 A consonant letter without a vowel sign carries the inherent vowel /ə/, but in
 loanwords and names it is often not spoken (ꯃꯅꯤꯄꯨꯔ "Manipur", ꯁꯔꯀꯥꯔ "sarkar").
@@ -17,13 +18,16 @@ with a vowel sign, or a vowel letter.
 
 A vowel of 2 frames (21 ms) or less is not heard as a syllable. Even plainly
 spoken vowels (after ꯕ, ꯅ, ꯗ, ꯒ) measure that short about 10 % of the time,
-which is the noise floor of the alignment.
+which is the noise floor of the alignment. The border between a tapped ꯔ and
+a short vowel is not sharp, so the table also gives the consonant and the
+vowel together.
 """
 
 from __future__ import annotations
 
 import argparse
 import collections
+import re
 import sys
 from pathlib import Path
 
@@ -43,8 +47,9 @@ from meiteilon.utils import load_model  # noqa: E402
 REFERENCE = "ꯕꯅꯗꯒ"   # letters whose inherent vowel is plainly spoken (native suffixes)
 
 
-def open_inherent_vowels(word: str) -> list[tuple[int, str, str, str]]:
-    """(phone index, consonant letter, position, preceded by) for each open inherent vowel of a word."""
+def open_inherent_vowels(word: str, detail: bool = False) -> list[tuple[int, str, str, str]]:
+    """(phone index, consonant letter, position, preceded by) for each open inherent vowel of a word.
+    With detail, "preceded by" names the vowel sign or vowel letter before the consonant."""
     phones, chars, out = word_to_phones(word), list(word), []
     for p_i, ph in enumerate(phones):
         if not (ph.is_vowel and ph.sym == cs.INHERENT) or ph.start == 0 or chars[ph.start - 1] not in cs.MAPUM:
@@ -68,19 +73,26 @@ def open_inherent_vowels(word: str) -> list[tuple[int, str, str, str]]:
             before = "consonant + vowel sign" if ci > 1 and chars[ci - 2] in cs.MAPUM else "vowel"
         else:
             before = "vowel"
+        if detail and before in ("consonant + vowel sign", "vowel"):
+            before += " " + prev
         out.append((p_i, chars[ci], "final" if nxt is None else "medial", before))
     return out
 
 
 @torch.no_grad()
-def measure(ckpt: str, data_dir: str, n: int, seed: int = 7) -> tuple[list[dict], float]:
-    """The open inherent vowels of n training recordings, and the frame length in ms."""
+def measure(ckpt: str, data_dir: str, n: int, seed: int = 7, words: str | None = None,
+            detail: bool = False) -> tuple[list[dict], float]:
+    """The open inherent vowels of n training recordings (only those whose text matches the
+    regular expression `words`, if given), and the frame length in ms."""
     model, cfg, meta = load_model(ckpt, "cpu")
     tok = Tokenizer(meta["tokenizer"])
     ds = TTSDataset(data_dir, "train", tok, meta, min_pause_frames=model.min_pause_frames)
     a_id = tok.id(cs.INHERENT)
     rows = []
-    for i in np.random.default_rng(seed).permutation(len(ds))[:n]:
+    pool = np.arange(len(ds))
+    if words:
+        pool = np.array([i for i, r in enumerate(ds.rows) if re.search(words, r["text"])], dtype=int)
+    for i in pool[np.random.default_rng(seed).permutation(len(pool))][:n]:
         row = ds.rows[int(i)]
         ts = tok(row["text"])
         b = to_device(collate([ds[int(i)]]), "cpu")
@@ -99,11 +111,12 @@ def measure(ckpt: str, data_dir: str, n: int, seed: int = 7) -> tuple[list[dict]
             idx = np.where(ts.word_idx == w)[0]
             if len(word_to_phones(word)) != len(idx):
                 continue
-            for p_i, cons, pos, before in open_inherent_vowels(word):
+            for p_i, cons, pos, before in open_inherent_vowels(word, detail):
                 t = idx[p_i]
-                if ts.sym[t] == a_id and ts.role[t] == R_NUCLEUS:
+                if ts.sym[t] == a_id and ts.role[t] == R_NUCLEUS and p_i > 0:
                     rows.append({"word": word, "cons": cons, "pos": pos, "before": before,
-                                 "frames": float(mas[t]), "pred": float(pred[t])})
+                                 "frames": float(mas[t]), "pred": float(pred[t]),
+                                 "cons_frames": float(mas[t - 1]), "cons_pred": float(pred[t - 1])})
     return rows, model.frame_ms
 
 
@@ -114,15 +127,18 @@ def report(rows: list[dict], letters: str, frame_ms: float) -> str:
             groups[(r["cons"], r["pos"], r["before"])].append(r)
         elif r["cons"] in REFERENCE:
             groups[("ref", "", "spoken reference: " + REFERENCE)].append(r)
-    lines = ["| letter | position | preceded by | n | recordings (median ms) | 21 ms or less | model (median ms) | most frequent words |",
-             "|---|---|---|---|---|---|---|---|"]
+    lines = ["| letter | position | preceded by | n | vowel, recordings (median ms) | 21 ms or less | vowel, model "
+             "| consonant + vowel, recordings | consonant + vowel, model | most frequent words |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for k in sorted(groups, key=lambda k: (k[0] == "ref", k[0], k[1], -len(groups[k]))):
         g = groups[k]
         f = np.array([r["frames"] for r in g])
         p = np.array([r["pred"] for r in g])
+        cf = f + np.array([r["cons_frames"] for r in g])
+        cp = p + np.array([r["cons_pred"] for r in g])
         words = " ".join(w for w, _ in collections.Counter(r["word"] for r in g).most_common(4)) if k[0] != "ref" else ""
         lines.append(f"| {k[0]} | {k[1]} | {k[2]} | {len(g)} | {np.median(f) * frame_ms:.0f} | {100 * np.mean(f <= 2):.0f} % "
-                     f"| {np.median(p) * frame_ms:.0f} | {words} |")
+                     f"| {np.median(p) * frame_ms:.0f} | {np.median(cf) * frame_ms:.0f} | {np.median(cp) * frame_ms:.0f} | {words} |")
     return "\n".join(lines)
 
 
@@ -132,9 +148,11 @@ def main() -> None:
     ap.add_argument("--data_dir", required=True)
     ap.add_argument("--n", type=int, default=2500, help="training recordings to align")
     ap.add_argument("--letters", default="ꯔꯁ")
+    ap.add_argument("--words", help="only recordings whose text matches this regular expression")
+    ap.add_argument("--detail", action="store_true", help="split the rows by the vowel before the consonant")
     a = ap.parse_args()
     torch.set_num_threads(1)
-    rows, frame_ms = measure(a.ckpt, a.data_dir, a.n)
+    rows, frame_ms = measure(a.ckpt, a.data_dir, a.n, words=a.words, detail=a.detail)
     print(report(rows, a.letters, frame_ms))
 
 

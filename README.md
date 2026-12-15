@@ -302,9 +302,11 @@ All of this was measured on the real corpus. The details and numbers are in
   * The vowel stays when ꯔ starts the word (107 ms) or is joined by Apun, as in ꯄ꯭ꯔꯙꯥꯟ (64 ms).
   * The model's predictions match: 21 ms after ꯔ, 12 ms after ꯁ. That holds for loanwords that are
     not in the training text (ꯁꯨꯄꯔꯃꯥꯔꯀꯦꯠ, ꯄꯔꯐꯦꯛꯠ, ꯒꯦꯁꯇꯍꯥꯎꯁ, ꯄꯣꯁꯇꯃꯥꯁꯇꯔ: 11 to 32 ms).
-  * So the parser keeps the vowel token. A rule that deletes it would also delete the short vowel
-    that some native forms keep (ꯂꯩꯔꯕ: 32 ms), and the tone lexicon and MeiteiLon-BERT would have
-    to be rebuilt.
+  * A native speaker confirms the pattern and adds one case: after ꯩ the vowel is said
+    (ꯂꯩꯔꯕ is "lei-ra-ba"), because no loanword sounds like "leir". After ꯥ, ꯣ or ꯨ both are
+    heard, without the vowel like a loanword or with it like a native word.
+  * So the parser keeps the vowel token. A rule that deletes it would also delete it in native forms
+    such as ꯂꯩꯔꯕ, and the tone lexicon and MeiteiLon-BERT would have to be rebuilt.
 * **Recording quality varies within the corpus** (section 3.5).
   * The UTMOS of training clips has a standard deviation of 0.27, even within one speaker and style.
   * The quality classes are built on this.
@@ -346,7 +348,8 @@ pytest -m "not slow"      # without the end-to-end pipeline test
 * Number words: `NUMBER_WORDS_NEED_REVIEW` in `meiteilon/frontend/numbers.py`.
 * Loanwords and names where the inherent vowel is not pronounced. ꯃꯅꯤꯄꯨꯔ is parsed `ma.ni.pu.ra`,
   and the model says the last vowel in 18 ms, as speakers do (21 ms). Writing Apun (ꯃꯅꯤꯄꯨꯔ꯭)
-  removes the vowel outright. Is a vowel heard in native forms such as ꯂꯩꯔꯕ?
+  removes the vowel outright. Reviewed so far: after ꯩ the vowel is said (ꯂꯩꯔꯕ); after ꯥ, ꯣ
+  or ꯨ both forms are heard. Listening to the model on such words is still to do.
 * The tone lexicon ([`assets/tone_lexicon.tsv`](assets/tone_lexicon.tsv)):
   * Does each word's pattern of LEVEL and FALL match how it is said?
   * Some spellings stand for two words of different tone. For example, ꯃꯤ is "man" with a falling
