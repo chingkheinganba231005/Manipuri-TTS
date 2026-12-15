@@ -97,3 +97,18 @@ def test_bert_shapes():
     ls, lw = m.heads(h)
     assert h.shape == (1, len(ts), 32) and ls.shape[-1] == len(PARSER_SYMBOLS) and lw.shape[-1] == 20
     assert m.arch() == TINY
+
+
+def test_export_drops_heads_and_rebuilds(tmp_path):
+    from meiteilon.model.text_bert import FrozenBERTFeatures, export_bert
+    m = SyllableBERT(**TINY)
+    torch.save({"model": m.state_dict(), "arch": m.arch(), "words": ["ꯑꯩ"], "step": 7}, tmp_path / "bert.pt")
+    out = export_bert(tmp_path / "bert.pt", tmp_path / "small.pt")
+    assert not any(k.startswith(("sym_head", "word_head")) for k in out["model"])
+    feats = FrozenBERTFeatures(TINY, 16, str(tmp_path / "small.pt"))
+    assert feats.bert.sym_head is None and feats.bert.word_head is None
+    assert not any("head" in k for k in feats.state_dict())
+    w = m.state_dict()["blocks.0.attn.qkv.weight"]
+    assert torch.allclose(feats.bert.blocks[0].attn.qkv.weight, w.half().float())
+    other = FrozenBERTFeatures(TINY, 16, str(tmp_path / "missing.pt"))   # rebuilt from the architecture alone
+    assert set(other.state_dict()) == set(feats.state_dict())

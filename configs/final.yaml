@@ -1,0 +1,14 @@
+# The single training run. The full model (E) trains from scratch with the tone
+# lexicon and the pretrained MeiteiLon-BERT that ship in assets/, so there is
+# no aligner run and no tone discovery: one command, then synthesize.
+#   python -m meiteilon.train --config configs/final.yaml --set train.data_dir=data/rasa_mni
+# The tone head is supervised from the first step: the lexicon labels come from
+# the text, not from an alignment.
+inherit: E_full.yaml
+model:
+  text_bert: assets/meiteilon_bert.pt
+train:
+  out_dir: runs/final
+  init_from: null
+  tone_labels: assets/tone_lexicon.json
+  max_steps: 150000

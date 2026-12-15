@@ -65,12 +65,29 @@ def build_bert(arch: dict) -> SyllableBERT:
     return SyllableBERT(**arch)
 
 
+HEADS = ("sym_head.", "word_head.")
+
+
 def load_bert(path: str | Path) -> tuple[SyllableBERT, dict]:
-    """-> (model, checkpoint dict with 'arch', 'words', 'symbols', ...)."""
+    """-> (model, checkpoint dict with 'arch', 'words', 'symbols', ...). An exported
+    BERT (export_bert) has no pretraining heads; they stay at their initial values."""
     ck = torch.load(path, map_location="cpu", weights_only=False)
     model = build_bert(ck["arch"])
-    model.load_state_dict({k: v.float() for k, v in ck["model"].items()})
+    sd = {k: v.float() for k, v in ck["model"].items()}
+    missing, unexpected = model.load_state_dict(sd, strict=False)
+    if unexpected or any(not k.startswith(HEADS) for k in missing):
+        raise RuntimeError(f"{path}: not a MeiteiLon-BERT checkpoint ({missing[:3]}, {unexpected[:3]})")
     return model, ck
+
+
+def export_bert(src: str | Path, dst: str | Path) -> dict:
+    """The encoder of a pretraining checkpoint in float16, without the pretraining
+    heads: what the TTS model uses (about 7 MB)."""
+    ck = torch.load(src, map_location="cpu", weights_only=False)
+    out = {"arch": ck["arch"], "model": {k: v.half() for k, v in ck["model"].items() if not k.startswith(HEADS)},
+           "words": ck.get("words"), "step": ck.get("step"), "eval": ck.get("eval"), "corpus": ck.get("corpus")}
+    torch.save(out, dst)
+    return out
 
 
 class FrozenBERTFeatures(nn.Module):
@@ -78,10 +95,11 @@ class FrozenBERTFeatures(nn.Module):
 
     def __init__(self, arch: dict, d_model: int, path: str | None = None):
         super().__init__()
-        self.bert = build_bert(arch)
-        if path and Path(path).exists():
-            self.bert.load_state_dict({k: v.float() for k, v in
-                                       torch.load(path, map_location="cpu", weights_only=False)["model"].items()})
+        # Training reads the weights from `path`; a saved TTS model carries them in its own
+        # state dict, so when rebuilding one the file may be missing or another BERT.
+        bert = load_bert(path)[0] if path and Path(path).exists() else None
+        self.bert = bert if bert is not None and bert.arch() == dict(arch) else build_bert(arch)
+        self.bert.sym_head = self.bert.word_head = None   # pretraining heads: not used here
         for p in self.bert.parameters():
             p.requires_grad_(False)
         self.proj = nn.Linear(arch["d"], d_model)

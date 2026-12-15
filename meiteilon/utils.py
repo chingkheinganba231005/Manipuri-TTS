@@ -115,6 +115,14 @@ def check_vocabulary(meta: dict) -> None:
                            "check out the code version it was trained with")
 
 
+def resolve_path(path: str | None) -> str | None:
+    """A path as given, or else relative to the repository (assets/... works from any folder)."""
+    if not path or Path(path).exists():
+        return path
+    alt = Path(__file__).resolve().parents[1] / path
+    return str(alt) if alt.exists() else path
+
+
 def build_model(cfg, meta: dict):
     from .model.acoustic import MeiteiLonModel
     frame_ms = 1000.0 * meta["mel"]["hop_length"] / meta["mel"]["sample_rate"]

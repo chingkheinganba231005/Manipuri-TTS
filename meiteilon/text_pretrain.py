@@ -306,7 +306,7 @@ def main() -> None:
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
         if (step + 1) % 100 == 0:
-            rec = {"step": step + 1, "loss_sym": round(float(loss_s), 4), "loss_word": round(float(loss_w), 4),
+            rec = {"step": step + 1, "loss_sym": round(loss_s.item(), 4), "loss_word": round(loss_w.item(), 4),
                    "lr": round(lr_at(step, args), 7), "s_per_step": round((time.time() - t0) / (step + 1), 3)}
             print(json.dumps(rec), flush=True)
             log.write(json.dumps(rec) + "\n")

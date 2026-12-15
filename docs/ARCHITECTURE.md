@@ -109,6 +109,36 @@ Run over all of Manipuri Wikipedia in Meitei Mayek (26,853 lines): 771,817
 words, 2.1 M syllables, no unknown symbols, every word parsed the same way
 twice, 2.3 ms per line.
 
+**MeiteiLon-BERT** (`meiteilon/model/text_bert.py`, `meiteilon/text_pretrain.py`).
+Forty hours of speech contain few of the language's words: in Rasa's training
+transcripts 89 k word forms occur, most of them once. PL-BERT (Li et al.,
+2023) showed that a BERT over phonemes, pretrained on text alone, improves the
+prosody of the TTS model that reads its output, most of all on sentences unlike
+the training transcripts; a phoneme-tone BERT does the same for Thai (2025).
+Meitei Mayek needs no grapheme-to-phoneme step, so MeiteiLon-BERT reads exactly
+the TTS model's tokens and its features line up with them one to one:
+
+* 4 Conformer layers (d = 192), the same factorized embedding plus a `[MASK]`
+  symbol; 3.4 M parameters without its pretraining heads (5.0 M with them);
+* trained on Manipuri Wikipedia and the Rasa training transcripts (about 7 M
+  tokens). Sentences of the validation and test sets are removed from both,
+  including 9 Wikipedia sentences that are word for word the same as Rasa
+  test sentences;
+* two objectives, as in PL-BERT: 15 % of the words are masked whole (80 %
+  `[MASK]`, 10 % a random sound, 10 % kept) and their sounds predicted; and
+  every syllable's vowel predicts which of the 8,000 most frequent words it
+  belongs to, so the representation knows the word it is in, which is what
+  lexical tone and phrasing depend on;
+* in the TTS model it is frozen (and kept in eval mode), and its last layer
+  enters the encoder input through a linear projection initialized to zero:
+  at the first step the model computes exactly what it would without it. The
+  TTS checkpoint stores the BERT's weights and architecture, so synthesis does
+  not need the BERT file.
+
+On a CPU, dropout was the largest cost of a pretraining step (40 %), so the
+BERT trains without it; bfloat16 autocast (AMX) and computing the word softmax
+only on vowels make a step three times faster.
+
 ### 3.2 Encoder and alignment
 
 A 6-layer Conformer (d = 256, 4 heads with rotary position embeddings,
@@ -321,9 +351,10 @@ is short; B_nophrase against B is the cheapest way to show what phrasing adds
 
 ## 5. Tone discovery (`meiteilon/tone/`)
 
-Written Meitei Mayek does not mark tone (Lum Iyek is rare and inconsistently
-used, and absent from the Rasa transcripts checked), so tone labels are
-discovered from the recordings:
+Written Meitei Mayek does not mark tone in practice. Lum Iyek `꯬` is the
+falling-tone mark (Devi and Das, 2021), but writers rarely use it: it occurs
+17 times in all Rasa Manipuri transcripts, every time as an abbreviation dot
+(ꯑꯦꯁ꯬ "S.", ꯑꯦꯝ꯬ "M."). So tone labels are discovered from the recordings:
 
 1. Align every utterance with B.
 2. Sample each rhyme's 4-point log-F0 contour, in semitones relative to the
@@ -358,10 +389,14 @@ but all occurrences of the same syllable of the same word together say a lot:
 * every occurrence of a classified group gets the group's class as its tone
   label, phrase-final and emotional ones included. A tone label is a property
   of the word, which the tone head can learn from the text;
-* classes are named after what separates them. With K = 2, if the slopes
-  differ more than the heights (each relative to its spread over groups), the
-  names are LEVEL / FALL, as Manipuri's two tones are usually described;
-  otherwise HIGH / LOW;
+* naming: Manipuri has a level and a falling tone. In ManiTo, a set of
+  minimal pairs read by six speakers, the falling tone starts much higher
+  than the level tone (about 190 against 130 Hz for the male speakers, 325
+  against 270 Hz for the female ones), stays high and then falls steeply,
+  while the level tone is lower and declines gently (Devi and Das, 2021).
+  With K = 2 the class that starts higher and falls more (height minus
+  slope, each relative to its spread over groups) is named FALL (label 1)
+  and the other LEVEL (label 0);
 * `tone_model.pkl` is a logistic regression from one syllable's features to
   its class. `meiteilon.evaluate` uses it to compare synthesis with recording.
 
@@ -462,8 +497,9 @@ Two checks rule out the obvious alternatives:
   roots, the minority class (24 %) is higher and falls slightly, which fits
   the usual description of a marked falling tone.
 * **One class or two.** Over all syllables the classes differ mainly in
-  height, so they are named HIGH (39 %; contour +1.2, +1.3, +1.1, +0.6
-  semitones) and LOW (61 %; −0.1, −0.4, −0.7, −1.0). On this slice the
+  height (named HIGH and LOW at the time; FALL and LEVEL now): HIGH (39 %;
+  contour +1.2, +1.3, +1.1, +0.6 semitones) and LOW (61 %; −0.1, −0.4,
+  −0.7, −1.0). On this slice the
   distribution of word slopes has one peak skewed towards falls, so the
   classes are a reproducible cut through a continuum. More data and the full
   B may separate them more cleanly.
@@ -488,7 +524,87 @@ HIGH instead of LOW raises the predicted pitch by 0.5 semitones on average.
 The class means differ by about 1.3 semitones, so the tiny model has learned
 part of the effect.
 
+### The full corpus: the shipped tone lexicon
+
+All 22,941 training and validation utterances (42.2 hours), aligned by a
+small B (`configs/aligner_cpu.yaml`: d = 128, 4 encoder layers, 2.2 M
+parameters, voicing and pause guides) trained for 12,000 steps on a CPU
+(validation loss 2.47, duration loss 0.33; on the slice 2.82 and 0.54). The
+test set is not used.
+
+| | slice (3.7 h) | full corpus (42.2 h) |
+|---|---|---|
+| (word, syllable) groups heard 5+ times | 999 | 10,199 |
+| best split-half kappa (shuffled) | 0.48 (≈ 0) | **0.548 ± 0.005 (−0.003)** |
+| ICC of height / local height / slope | 0.26 / – / – | 0.283 / 0.280 / 0.106 |
+| chosen | height + slope, k-means | height + slope + local height, k-means |
+
+Every candidate reproduces across halves (kappa 0.41 to 0.55, shuffled
+within ±0.01). The two classes, as mean rhyme contours over voiced syllables
+of neutral styles, in semitones from the speaker's mean after the phrase's
+declination:
+
+| class | share | contour (4 points) | ManiTo, isolated words |
+|---|---|---|---|
+| LEVEL | 56 % | −0.2, −0.5, −0.8, −1.2 | lower, declines gently |
+| FALL | 44 % | +1.0, +1.0, +0.9, +0.5 | starts higher, stays high, then falls steeply |
+
+The shapes agree with ManiTo's description; the sizes do not. In read
+sentences the classes start about 1.2 semitones apart and FALL drops 0.5
+semitones within its rhyme, where ManiTo's isolated words start 6.6
+(male speakers) and 3.2 (female) semitones apart and fall to the level tone's
+height. Connected speech
+reduces tones, and the fall of a syllable may continue into the next one.
+
+ManiTo's minimal pairs are homographs (one spelling, two words with
+different tones), so a lexicon of spellings can only follow whichever word
+dominates the corpus:
+
+| spelling | falling-tone word | level-tone word | occurrences | class |
+|---|---|---|---|---|
+| ꯃꯤ | man | spider | 239 | FALL |
+| ꯃꯤ in ꯃꯤꯑꯣꯏ "person" (506), ꯃꯤꯑꯣꯏꯁꯤꯡ (77), ꯃꯤꯌꯥꯝ "people" (39), ꯃꯤꯌꯥꯝꯅ (158), ꯃꯤꯌꯥꯝꯒꯤ (93) | man | | 873 | FALL in 4 of 5 words |
+| ꯆꯥ | wax | tea | 24 | LEVEL |
+| ꯏ | blood | thatch | 251 | FALL |
+| ꯏꯟ | push | follow | 39 | FALL |
+| ꯊꯣꯡ | door | bridge | 52 | LEVEL |
+| ꯄꯨꯕ | to borrow | to bring | 47 | LEVEL |
+| ꯁꯤꯡ | firewood | ginger | 20 | FALL |
+
+"Man, person" is surely the dominant ꯃꯤ, and it is FALL in 5 of 6 spellings;
+ꯆꯥ is most likely "tea", and it is LEVEL. Which word dominates for the others
+is for a native speaker to say.
+
+Caveats: the classes are not independent of the vowel (FALL takes 57 % of
+syllables with the diphthong EI and 38 % of those with E) or of the coda
+(38 % FALL before stops, 45 to 46 % otherwise). Context effects were
+removed from the features before clustering, so these shares mean that the
+words themselves differ, but a native speaker's review of
+`assets/tone_lexicon.tsv` is the real test.
+
+The lexicon (`assets/tone_lexicon.json`) holds 4,900 words and labels 59 %
+of all syllables in the training and validation transcripts; the other syllables have no
+tone label and the tone head is not trained on them.
+
 ## 6. Pipeline
+
+**The single run.** Everything that needs only a CPU was done in advance and
+ships in `assets/`: the tone lexicon (from an aligner trained on the full
+corpus and lexical tone discovery, section 5) and MeiteiLon-BERT (section 3.1).
+Training the model is one command:
+
+| stage | command | output |
+|---|---|---|
+| 0. data | `python -m meiteilon.data.prepare_rasa --out data/rasa_mni` | wavs, mels, F0, manifests, stats |
+| 1. train | `python -m meiteilon.train --config configs/final.yaml --set train.data_dir=data/rasa_mni` | `runs/final/` |
+| use | `python -m meiteilon.synthesize --ckpt runs/final/best.pt --text "..."` | wav |
+
+`configs/final.yaml` is the full model (E) trained from scratch for 150k
+steps, with `train.tone_labels=assets/tone_lexicon.json` and
+`model.text_bert=assets/meiteilon_bert.pt`. Because the lexicon labels
+syllables from the text, the tone head is supervised from the first step,
+before any alignment exists. The research sequence below rebuilds the assets
+and the ablations:
 
 | stage | command | output |
 |---|---|---|
@@ -497,7 +613,8 @@ part of the effect.
 | 0c. vocoder check | `python -m meiteilon.vocoder --data_dir data/rasa_mni --out resynth/` | resynthesized recordings |
 | 1. baseline | `python -m meiteilon.train --config configs/B_parser.yaml` | `runs/B_parser/` |
 | (1b. ablation A) | `python -m meiteilon.train --config configs/A_char.yaml` | `runs/A_char/` |
-| 2. tones | `python -m meiteilon.tone.discover --ckpt runs/B_parser/last.pt --data_dir data/rasa_mni --out runs/tones` | labels, report, lexicon |
+| 2. tones | `python -m meiteilon.tone.discover --ckpt runs/B_parser/last.pt --data_dir data/rasa_mni --out runs/tones --splits train val` | labels, report, `tone_lexicon.json` |
+| 2b. text BERT | `python -m meiteilon.text_pretrain --text wiki.txt --manifest data/rasa_mni/train.jsonl --exclude data/rasa_mni/val.jsonl data/rasa_mni/test.jsonl --out runs/bert` | `runs/bert/bert.pt` |
 | 3. prosody models | `python -m meiteilon.train --config configs/E_full.yaml` (and C, D) | `runs/E_full/` |
 | 4. vocoder (optional) | `python scripts/prepare_bigvgan_finetune.py ...` (recordings, then GTA mels with `--init_from`), then BigVGAN's `train.py` beside `scripts/prune_checkpoints.py` | fine-tuned generator |
 | 5. evaluation | `python -m meiteilon.evaluate ...`, `python scripts/mos_kit.py make ...` | metrics, listening test |

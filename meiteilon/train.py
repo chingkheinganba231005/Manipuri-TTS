@@ -47,7 +47,8 @@ from .frontend.tokenizer import Tokenizer
 from .model.phrasing import first_frame
 from .tone.lexicon import load_tone_labels
 from .utils import (EMA, build_model, default_device, denormalize_mel, inference_state, load_checkpoint,
-                    lr_factor, make_meta, rotate_checkpoints, save_checkpoint, seed_everything, warm_start)
+                    lr_factor, make_meta, resolve_path, rotate_checkpoints, save_checkpoint, seed_everything,
+                    warm_start)
 
 
 def resolve_precision(requested: str, device: torch.device) -> str:
@@ -244,6 +245,7 @@ def train(cfg: Config, device: str | None = None) -> Path:
     stats = json.loads((Path(tc.data_dir) / "stats.json").read_text(encoding="utf-8"))
     tok = Tokenizer(mc.tokenizer)
     meta = make_meta(stats, tok, MelConfig())
+    tc.tone_labels, mc.text_bert = resolve_path(tc.tone_labels), resolve_path(mc.text_bert)
     tone_labels = load_tone_labels(tc.tone_labels)
     if mc.n_tones and not tone_labels:
         print("[train] warning: n_tones > 0 but no tone_labels: the tone head gets no supervision")
