@@ -586,6 +586,20 @@ The lexicon (`assets/tone_lexicon.json`) holds 4,900 words and labels 59 %
 of all syllables in the training and validation transcripts; the other syllables have no
 tone label and the tone head is not trained on them.
 
+**Do roots keep their class under suffixation?** Manipuri is agglutinative,
+and in a lexical tone language a root usually keeps its tone when suffixes
+follow (ꯃꯤꯌꯥꯝ, ꯃꯤꯌꯥꯝꯒꯤ, ꯃꯤꯌꯥꯝꯅ). If the classes did, the lexicon could label
+unseen inflected words from their roots. Over the 3,786 pairs in the lexicon
+where one word is another plus suffix syllables, the root's syllables carry
+the same class in 67.5 % of 5,271 comparisons, against 52.3 % by chance
+(kappa ≈ 0.32): 75 % for the root's earlier syllables, 63 % for its last
+syllable, next to the suffix (by suffix: ꯒꯤ 0.77, ꯗ 0.75, ꯅ 0.78, ꯁꯤꯡ 0.76,
+ꯕ 0.64). That is well below the labels' own split-half agreement (kappa
+0.55), so the classes partly follow a syllable's place in the word, or
+Manipuri tone shifts next to suffixes; the grammars say little about either.
+Labelling by root would add noise, so the lexicon does not do it. For a
+native speaker: does ꯃꯤꯌꯥꯝ sound the same alone and in ꯃꯤꯌꯥꯝꯒꯤ?
+
 ## 6. Pipeline
 
 **The single run.** Everything that needs only a CPU was done in advance and
@@ -699,7 +713,13 @@ minutes) and MeiteiLon-BERT (10,000 steps, about 3 hours with bfloat16
 autocast). Lesson: when several jobs share the CPU, give each one thread (and
 `train.num_workers=1`). With two threads per job, the small aligner ran 20
 times slower, because its many small operations wait for descheduled
-threads. Lower
+threads. The alignment search is compiled by numba, which starts one thread
+per core unless `NUMBA_NUM_THREADS=1` is set; forgetting it made a training
+run 30 times slower on a busy machine. Even alone, a small model (5 M
+trainable parameters) trains no faster on 3 threads than on 1, so the cores
+are better spent on separate runs. On a processor with native bfloat16 (AMX
+or AVX512-BF16) `train.precision=bf16` now applies on the CPU as well:
+13 % faster per step for that model, with the same losses. Lower
 `train.max_frames_per_batch` if memory runs out; batches then hold less audio,
 so more steps may be needed.
 
