@@ -824,6 +824,48 @@ rating naturalness and pronunciation (including tone) from 1 to 5. Suggested:
 listeners, each listener in a different random order; report the mean with a
 95 % confidence interval.
 
+**Benchmark against the other Manipuri TTS systems** (`meiteilon.benchmark`,
+[`benchmark/`](../benchmark/README.md)). 40 test sentences (20 per speaker,
+every style, 4 to 20 words) are spoken by every system that could be run and
+scored by the same code. The scores:
+
+* intelligibility (the recognizer above);
+* UTMOS22, a predicted MOS (Saeki et al., 2022);
+* DNSMOS P.835, overall audio quality;
+* a pitch match against the recording of the same sentence. MFCC dynamic time
+  warping aligns the two, and log-F0 is compared, with each contour's mean
+  removed, on frames voiced in both. It gives a correlation and an RMSE in
+  cents. It does not care about voice or key, only about the shape of the
+  melody, which is what carries tone and intonation.
+
+The scores so far (`benchmark/results.json`):
+
+| system | CER | WER | UTMOS | DNSMOS | pitch corr | pitch RMSE (cents) |
+|---|---|---|---|---|---|---|
+| recordings | 0.049 | 0.240 | 3.81 | 3.25 | | |
+| recordings through BigVGAN | 0.050 | 0.249 | 3.80 | 3.25 | 0.994 | 24 |
+| AI4Bharat Indic-TTS FastPitch (Bengali script) | 0.124 | 0.307 | 2.38 | 3.08 | 0.359 | 324 |
+| AI4Bharat Indic Parler-TTS | 0.181 | 0.434 | 2.87 | 3.21 | 0.306 | 344 |
+| MeiteiLon, small CPU model (4.8 M parameters, step 10k) | 0.163 | 0.482 | 2.56 | 3.13 | 0.584 | 269 |
+
+The resynthesis row validates the pitch match: the same melody through the
+vocoder scores 0.994. Even the small model, a fifteenth of the way through the
+final run's schedule, has the closest melody of the systems tested, by a wide
+margin. It is between the two AI4Bharat systems on intelligibility and
+naturalness.
+
+Its errors are mostly confusions of similar sounds, typical of an undertrained
+model. They are spread over both speakers: CER F 0.138, M 0.191, against
+FastPitch's 0.152 and 0.093. The training data are balanced (10,889 male
+against 11,594 female utterances), so the gap should close with training.
+
+k2-fsa's OmniVoice (2026) is a zero-shot model for over 600 languages. Here it
+clones each Rasa speaker from one 7-second training recording. On two long
+female sentences it reached CER 0.073 and UTMOS 4.20 from Meitei Mayek input,
+above the recordings' UTMOS, so it is the strongest system on naturalness. Its
+full row is added when its run finishes. This is why the decoder has quality
+classes (section 3.5).
+
 ## 8. Compute and storage
 
 Disk: the processed corpus takes about 12.5 GB (wavs 8.8 GB, mels 3.4 GB).
@@ -919,3 +961,8 @@ so more steps may be needed.
 * Prior Meitei Mayek TTS: Irengbam et al., *Text-to-Speech System for Meitei Mayek
   Script*, arXiv:2508.06870, 2025 (Tacotron 2 + HiFi-GAN, one speaker, 40 minutes,
   ARPAbet mapping, no tone modelling; MOS 3.43).
+* Systems in the benchmark: Indic-TTS FastPitch + HiFi-GAN, Kumar et al., *Towards Building
+  Text-To-Speech Systems for the Next Billion Users*, ICASSP 2023 (arXiv:2211.09536); Indic
+  Parler-TTS, AI4Bharat and Hugging Face, 2024 (built on Lyth and King, 2024); OmniVoice, Xiaomi /
+  k2-fsa, *Towards Omnilingual Zero-Shot Text-to-Speech with Diffusion Language Models*, 2026
+  (arXiv:2604.00688).
