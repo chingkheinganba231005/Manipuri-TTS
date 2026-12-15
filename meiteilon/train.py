@@ -48,6 +48,7 @@ from .data.dataset import FrameBudgetSampler, TTSDataset, collate, read_exclude,
 from .frontend.tokenizer import Tokenizer
 from .model.decoder import sampling_defaults
 from .model.phrasing import first_frame
+from .data.quality import load_scores, quality_classes
 from .tone.lexicon import load_tone_labels
 from .utils import (EMA, build_model, default_device, denormalize_mel, inference_state, load_checkpoint,
                     lr_factor, make_meta, resolve_path, rotate_checkpoints, save_checkpoint, seed_everything,
@@ -281,6 +282,29 @@ def _plot(path: Path, gt, gen, lf0_gt, lf0_gen, title: str) -> None:
     plt.close(fig)
 
 
+
+def quality_labels(data_dir, n_bins: int, meta: dict) -> dict[str, int]:
+    """Quality class of every scored utterance (classes from the training split's residual quantiles),
+    for a model with model.quality_bins > 0; the edges go into meta["quality"]."""
+    if n_bins <= 0:
+        return {}
+    from .data.dataset import read_manifest
+    scores = load_scores(data_dir)
+    if not scores:
+        print(f"[train] warning: model.quality_bins = {n_bins} but {data_dir}/quality.json is missing "
+              "(python -m meiteilon.data.quality): every utterance gets the class 'unknown'")
+        meta["quality"] = {"bins": n_bins, "scored": 0}
+        return {}
+    root = Path(data_dir)
+    train_rows = read_manifest(root / "train.jsonl")
+    labels, edges = quality_classes(train_rows, scores, n_bins)
+    for split in ("val", "test"):
+        if (root / f"{split}.jsonl").exists():
+            labels.update(quality_classes(read_manifest(root / f"{split}.jsonl"), scores, n_bins, edges)[0])
+    meta["quality"] = {"bins": n_bins, "edges": edges, "scored": len(labels), "measure": "UTMOS residual"}
+    print(f"[train] quality classes: {len(labels)} utterances scored, {n_bins} classes (edges {[round(e, 3) for e in edges]})")
+    return labels
+
 def train(cfg: Config, device: str | None = None) -> Path:
     tc, mc = cfg.train, cfg.model
     out = Path(tc.out_dir)
@@ -310,8 +334,11 @@ def train(cfg: Config, device: str | None = None) -> Path:
     min_pause = first_frame(float(mc.break_ms[0]), frame_ms)  # silences this long are pauses
     tc.exclude = resolve_path(tc.exclude)
     exclude = read_exclude(tc.exclude)
-    train_set = TTSDataset(tc.data_dir, "train", tok, stats, tone_labels, min_pause_frames=min_pause, exclude=exclude)
-    val_set = TTSDataset(tc.data_dir, "val", tok, stats, tone_labels, min_pause_frames=min_pause, exclude=exclude)
+    quality = quality_labels(tc.data_dir, mc.quality_bins, meta)
+    train_set = TTSDataset(tc.data_dir, "train", tok, stats, tone_labels, min_pause_frames=min_pause, exclude=exclude,
+                           quality=quality)
+    val_set = TTSDataset(tc.data_dir, "val", tok, stats, tone_labels, min_pause_frames=min_pause, exclude=exclude,
+                         quality=quality)
     if exclude:
         print(f"[train] {tc.exclude}: {len(exclude)} utterances left out; train {len(train_set)}, val {len(val_set)}")
     if len(train_set) == 0 or len(val_set) == 0:

@@ -24,7 +24,10 @@ with the lowest character error rate is kept; among settings within
 --tolerance of it, the one with the most noise and the least guidance (the
 most natural detail). A low temperature makes an undertrained decoder far
 more intelligible, a well-trained one much less so, which is why the choice
-is made per checkpoint.
+is made per checkpoint. For a model trained with quality classes
+(model.quality_bins) the same sentences are then spoken as "unknown" and as
+the top two classes, and the class with the highest UTMOS whose CER stays
+within --tolerance of "unknown" is kept.
 
 The result goes into the checkpoint (meta["calibration"], the checkpoint is
 rewritten in place unless --out is given); meiteilon.synthesize and
@@ -161,9 +164,12 @@ def synthesis_calibration(meta: dict, device=None) -> dict:
 
 
 def tuned_sampling(meta: dict) -> dict:
-    """Decoder sampling chosen by --tune (temperature, guidance), empty without one."""
+    """Decoder sampling chosen by --tune (temperature, guidance, quality class), empty without one."""
     c = meta.get("calibration") or {}
-    return {k: float(c[k]) for k in ("temperature", "guidance") if c.get(k) is not None}
+    out = {k: float(c[k]) for k in ("temperature", "guidance") if c.get(k) is not None}
+    if c.get("quality") is not None:
+        out["quality"] = int(c["quality"])
+    return out
 
 
 def pick_setting(scores: list[dict], tolerance: float) -> dict:
@@ -171,6 +177,37 @@ def pick_setting(scores: list[dict], tolerance: float) -> dict:
     best = min(r["cer"] for r in scores)
     near = [r for r in scores if r["cer"] <= best + tolerance]
     return max(near, key=lambda r: (r["temperature"], -r["guidance"]))
+
+
+def pick_quality(scores: list[dict], tolerance: float) -> dict:
+    """Highest UTMOS among the quality classes whose CER is within tolerance of the "unknown" class's."""
+    base = next((r for r in scores if r["quality"] == 0), min(scores, key=lambda r: r["cer"]))
+    ok = [r for r in scores if r["cer"] <= base["cer"] + tolerance]
+    return max(ok, key=lambda r: (r["utmos"], -r["quality"]))
+
+
+def tune_quality(ckpt: Path, rows: list[dict], classes, temperature: float, guidance: float, device,
+                 asr_source=None) -> list[dict]:
+    """CER and UTMOS of these sentences for each quality class at the chosen sampling setting."""
+    from .asr import ASR_REPO, ManipuriASR, error_counts, pooled
+    from .mos import UTMOS, to16k
+    from .synthesize import MeiteiLonTTS
+    tts = MeiteiLonTTS(ckpt, device=str(device))
+    asr = ManipuriASR(asr_source or ASR_REPO)
+    utmos = UTMOS(device=str(device))
+    scores = []
+    for q in classes:
+        counts, mos = [], []
+        for r in rows:
+            wav, sr = tts(r["text"], speaker=r["speaker"], style=r["style"], temperature=temperature,
+                          guidance=guidance, quality=q, seed=1234)
+            counts.append(error_counts(r["text"], asr.transcribe(wav, sr)))
+            mos.append(utmos(to16k(wav, sr)))
+        res = {"quality": int(q), **pooled(counts), "utmos": float(np.mean(mos))}
+        print(f"[tune] quality class {q}: CER {res['cer']:.4f} WER {res['wer']:.4f} UTMOS {res['utmos']:.3f}",
+              flush=True)
+        scores.append(res)
+    return scores
 
 
 def tune(ckpt: Path, rows: list[dict], temperatures, guidances, device, asr_source=None) -> list[dict]:
@@ -245,6 +282,14 @@ def main() -> None:
         save_calibration(out, out, calib)
         print(f"[calibrate] sampling: temperature {best['temperature']}, guidance {best['guidance']} "
               f"(CER {best['cer']:.4f})")
+        n_q = cfg.model.quality_bins
+        if n_q > 0:
+            classes = sorted({0, max(1, n_q - 1), n_q})
+            qs = tune_quality(out, rows, classes, best["temperature"], best["guidance"], device, args.asr)
+            pick = pick_quality(qs, args.tolerance)
+            calib.update({"quality": pick["quality"], "tune_quality": qs})
+            save_calibration(out, out, calib)
+            print(f"[calibrate] quality class {pick['quality']} (UTMOS {pick['utmos']:.3f}, CER {pick['cer']:.4f})")
 
 
 if __name__ == "__main__":

@@ -126,6 +126,9 @@ class MeiteiLonTTS:
         self.break_names = break_names(len(self.cfg.model.break_ms) + 1) if self.cfg.model.phrasing else ()
         defaults = {**sampling_defaults(self.cfg.model.cfm_cond_drop), **tuned_sampling(self.meta)}
         self.temperature, self.guidance, self.sway = defaults["temperature"], defaults["guidance"], defaults["sway"]
+        # Recording-quality class asked of the decoder (models trained with model.quality_bins): the one
+        # calibrate --tune chose, else 0 ("unknown", the average recording).
+        self.quality = int(defaults.get("quality", 0)) if self.model.quality is not None else 0
         # Timing calibration (meiteilon.calibrate), applied unless use_calibration is False.
         self.calibration = synthesis_calibration(self.meta, self.device)
         self.use_calibration = True
@@ -157,10 +160,10 @@ class MeiteiLonTTS:
                             n_steps: int = 32, temperature: float | None = None, prosody_temperature: float = 0.8,
                             tones: list[int] | None = None, solver: str = "euler", breaks: list[int] | None = None,
                             break_temperature: float = 0.0, guidance: float | None = None,
-                            sway: float | None = None) -> dict:
+                            sway: float | None = None, quality: int | None = None) -> dict:
         """One sentence. `tones`: one per syllable (-1 = predicted); `breaks`: the
-        gap class after each word (-1 = predicted); `guidance`, `sway`: decoder
-        sampling (None = this model's defaults)."""
+        gap class after each word (-1 = predicted); `guidance`, `sway`, `quality`:
+        decoder sampling (None = this model's defaults)."""
         ts = self.tokenizer(norm)
         d = self.device
         tok = {k: torch.from_numpy(v)[None].to(d) for k, v in ts.as_dict().items() if k in TOKEN_KEYS}
@@ -188,6 +191,7 @@ class MeiteiLonTTS:
             prosody_temperature=prosody_temperature, tone_override=tone_override,
             solver=solver, break_override=break_override, break_temperature=break_temperature,
             guidance=self.guidance if guidance is None else guidance, sway=self.sway if sway is None else sway,
+            quality=self.quality if quality is None else int(quality),
             **(self.calibration if self.use_calibration else {}))
         out["log_mel"] = denormalize_mel(out["mel"][0].float(), self.meta)
         out["tokens"] = ts
@@ -197,7 +201,7 @@ class MeiteiLonTTS:
                  n_steps: int = 32, temperature: float | None = None, prosody_temperature: float = 0.8,
                  seed: int | None = 1234, tones: list[int] | None = None, solver: str = "euler",
                  breaks=None, break_temperature: float = 0.0, guidance: float | None = None,
-                 sway: float | None = None, return_details: bool = False):
+                 sway: float | None = None, quality: int | None = None, return_details: bool = False):
         """Text -> (waveform float32 [-1, 1], sample rate). Without a vocoder the
         waveform is None and the log-mel is in the details.
 
@@ -205,8 +209,10 @@ class MeiteiLonTTS:
         breaks: the gap after chosen words, {word number: class} or one class per
         word, as an index or a name ("none", "short", "long"); see --explain.
         guidance: classifier-free guidance of the mel decoder (models trained with
-        model.cfm_cond_drop > 0); sway: flow-time warp of the decoder's steps.
-        None keeps this model's defaults (`self.guidance`, `self.sway`)."""
+        model.cfm_cond_drop > 0); sway: flow-time warp of the decoder's steps;
+        quality: the recording-quality class (models trained with model.quality_bins,
+        0 = unknown). None keeps this model's defaults (`self.guidance`, `self.sway`,
+        `self.quality`)."""
         spk = self._index(speaker, self.speakers, self.default_speaker, "speaker")
         sty = self._index(style, self.styles, self.default_style, "style")
         norm = normalize_text(text)
@@ -229,7 +235,8 @@ class MeiteiLonTTS:
                 n = len(sent.words)
                 sent_breaks, w_offset = word_breaks[w_offset: w_offset + n], w_offset + n
             out = self.synthesize_sentence(sent, spk, sty, length_scale, n_steps, temperature, prosody_temperature,
-                                           sent_tones, solver, sent_breaks, break_temperature, guidance, sway)
+                                           sent_tones, solver, sent_breaks, break_temperature, guidance, sway,
+                                           quality)
             mels.append(out["log_mel"].cpu())
             details.append(out)
             if self.vocoder is not None:
@@ -307,6 +314,9 @@ def main() -> None:
                          f"{DEFAULT_GUIDANCE} for models trained with model.cfm_cond_drop > 0, else 0)")
     ap.add_argument("--sway", type=float, default=None,
                     help=f"flow-time warp of the decoder's steps, -1..0 (default {DEFAULT_SWAY})")
+    ap.add_argument("--quality", type=int, default=None,
+                    help="recording-quality class for models trained with model.quality_bins (0 = unknown; "
+                         "default: the checkpoint's tuned class)")
     ap.add_argument("--breaks", default=None,
                     help="force the gap after chosen words, e.g. '1:long,4:none' (word numbers from --explain)")
     ap.add_argument("--break_temperature", type=float, default=0.0,
@@ -340,7 +350,7 @@ def main() -> None:
     kw = dict(speaker=args.speaker, style=args.style, length_scale=args.length_scale, n_steps=args.steps,
               temperature=args.temperature, prosody_temperature=args.prosody_temperature, seed=args.seed,
               solver=args.solver, breaks=args.breaks, break_temperature=args.break_temperature,
-              guidance=args.guidance, sway=args.sway)
+              guidance=args.guidance, sway=args.sway, quality=args.quality)
     if args.text_file:
         out_dir = Path(args.out_dir or "tts_out")
         out_dir.mkdir(parents=True, exist_ok=True)

@@ -291,3 +291,28 @@ def test_calibrate_and_use(corpus: Path, full: Path, tmp_path: Path, monkeypatch
     from meiteilon.calibrate import save_calibration
     save_calibration(dst, dst, {**calib, "temperature": 0.3, "guidance": 0.0})
     assert MeiteiLonTTS(dst, vocoder="none", device="cpu").temperature == 0.3
+
+
+def test_quality_classes_in_training(corpus: Path, tmp_path: Path):
+    from meiteilon.calibrate import save_calibration
+    from meiteilon.data.dataset import read_manifest
+    rows = [r for s in ("train", "val") for r in read_manifest(corpus / f"{s}.jsonl")]
+    qfile = corpus / "quality.json"
+    qfile.write_text(json.dumps({r["id"]: 3.0 + 0.1 * (i % 7) for i, r in enumerate(rows)}))
+    try:
+        out = tmp_path / "Q"
+        train(load_config([str(CONFIGS / "B_parser.yaml"), str(CONFIGS / "debug_tiny.yaml")],
+                          _train_overrides(corpus, out, steps=2) + ["model.quality_bins=3"]), device="cpu")
+    finally:
+        qfile.unlink()
+    ck = load_checkpoint(out / "last.pt")
+    q = ck["meta"]["quality"]
+    assert q["bins"] == 3 and len(q["edges"]) == 2 and q["scored"] == len(rows)
+    assert "quality.weight" in ck["model"]
+    tts = MeiteiLonTTS(out / "last.pt", vocoder="none", device="cpu")
+    assert tts.quality == 0                                    # untuned: "unknown"
+    save_calibration(out / "last.pt", tmp_path / "tuned.pt", {"quality": 3})
+    tts = MeiteiLonTTS(tmp_path / "tuned.pt", vocoder="none", device="cpu")
+    assert tts.quality == 3
+    _, _, details = tts("ꯑꯩ ꯌꯨꯝꯗ ꯆꯠꯂꯤ꯫", n_steps=1, return_details=True)
+    assert bool(details["mels"][0].isfinite().all())

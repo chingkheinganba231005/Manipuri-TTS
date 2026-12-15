@@ -112,6 +112,12 @@ class MeiteiLonModel(nn.Module):
         d = cfg.d_model
         self.spk = nn.Embedding(n_speakers, d)
         self.style = nn.Embedding(n_styles, d)
+        self.quality = None
+        if cfg.quality_bins > 0:
+            # Recording-quality class of the utterance (0 = unknown), for the mel decoder only:
+            # it changes how the speech sounds, never what is said or its timing. Starts at zero.
+            self.quality = nn.Embedding(cfg.quality_bins + 1, d)
+            nn.init.zeros_(self.quality.weight)
         self.encoder = TextEncoder(cfg, n_symbols, n_roles)
         self.duration = DurationPredictor(d, cfg.dur_filter, cfg.dur_kernel, cfg.dropout)
         self.breaks = self.phrase = None
@@ -149,6 +155,18 @@ class MeiteiLonModel(nn.Module):
     # ---------------------------------------------------------------------------
     def global_cond(self, spk, style):
         return self.spk(spk) + self.style(style)
+
+    def decoder_cond(self, g, quality: torch.Tensor | None):
+        """The decoder's global condition: speaker and style plus the quality class (if the model has one)."""
+        if self.quality is None:
+            return g
+        if quality is None:
+            quality = torch.zeros(g.shape[0], dtype=torch.long, device=g.device)
+        quality = quality.to(g.device).long()
+        if self.training and self.cfg.quality_drop > 0:
+            keep = torch.rand(quality.shape, device=quality.device) >= self.cfg.quality_drop
+            quality = quality * keep
+        return g + self.quality(quality)
 
     def _syllable_inputs(self, tok, x_mask, n_syl_max):
         return syllable_masks(tok["role"], tok["syl_idx"], x_mask, n_syl_max, RHYME_ROLES)
@@ -257,7 +275,7 @@ class MeiteiLonModel(nn.Module):
             f0_frames = render_contour(pt["target"], pt["starts"], pt["ends"], pt["valid"], y.shape[2])
 
         c = self._frame_condition(h_y, f0_frames)
-        losses["cfm"] = self.decoder.loss(y, y_mask, mu_y, c, g)
+        losses["cfm"] = self.decoder.loss(y, y_mask, mu_y, c, self.decoder_cond(g, batch.get("quality")))
 
         total = (cfg.w_dur * losses["dur"] + cfg.w_prior * losses["prior"] + cfg.w_cfm * losses["cfm"]
                  + cfg.w_prosody * losses.get("prosody", 0.0) + cfg.w_tone * losses.get("tone", 0.0)
@@ -275,7 +293,7 @@ class MeiteiLonModel(nn.Module):
                    contour_override: torch.Tensor | None = None, solver: str = "euler",
                    break_override: torch.Tensor | None = None, break_temperature: float = 0.0,
                    guidance: float = 0.0, sway: float = 0.0, dur_scale: float = 1.0,
-                   break_bias: torch.Tensor | None = None) -> dict:
+                   break_bias: torch.Tensor | None = None, quality: int | torch.Tensor | None = None) -> dict:
         """Returns normalized mel [B, n_mels, T] plus intermediate predictions.
 
         With `durations` (teacher-forced timing) the break classes are read from
@@ -285,7 +303,9 @@ class MeiteiLonModel(nn.Module):
 
         Calibration (meiteilon.calibrate): `dur_scale` multiplies the predicted
         length of every token that cannot hold a pause; `break_bias` [2, classes]
-        is added to the break logits of spaces (row 0) and punctuation (row 1)."""
+        is added to the break logits of spaces (row 0) and punctuation (row 1).
+        `quality`: the recording-quality class asked of the decoder (models trained
+        with model.quality_bins; 0 or None = unknown)."""
         x_mask = sequence_mask(x_lengths, tok["sym"].shape[1])
         g = self.global_cond(speaker, style)
         h, mu_x = self.encoder(tok, x_mask, g)
@@ -334,7 +354,10 @@ class MeiteiLonModel(nn.Module):
             out.update({"contours": contours, "tones": tones, "lf0_frames": f0_frames,
                         "rhyme_starts": starts, "rhyme_ends": ends})
         c = self._frame_condition(h_y, f0_frames)
-        out["mel"] = self.decoder.sample(y_mask, mu_y, c, g, n_steps, temperature, solver, guidance, sway)
+        if isinstance(quality, int):
+            quality = torch.full((g.shape[0],), quality, dtype=torch.long, device=g.device)
+        out["mel"] = self.decoder.sample(y_mask, mu_y, c, self.decoder_cond(g, quality), n_steps, temperature,
+                                         solver, guidance, sway)
         out["mu"] = mu_y
         return out
 

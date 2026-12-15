@@ -1,9 +1,9 @@
-"""Automatic quality scores for synthesized speech, on the CPU.
+"""Automatic quality scores for synthesized speech (CPU; UTMOS also on a GPU).
 
 * UTMOS (Saeki et al., 2022; the UTMOS22 "strong" system that won the VoiceMOS
   Challenge 2022), predicted naturalness on the 1-5 MOS scale. The TorchScript
-  export `balacoon/utmos` (MIT) is used; it was traced on a GPU, so `load_utmos`
-  points the device constants inside its graphs at the CPU.
+  export `balacoon/utmos` (MIT) is used; it was traced on a GPU, so the device
+  constants inside its graphs are pointed at the chosen device.
 * DNSMOS P.835 (Reddy et al., 2022; MIT), signal, background and overall
   quality of the audio, from Microsoft's `sig_bak_ovr.onnx`.
 
@@ -41,35 +41,38 @@ def to16k(wav: np.ndarray, sr: int) -> np.ndarray:
     return resample_poly(wav, RATE // g, sr // g).astype(np.float32)
 
 
-def _cpu_constants(module) -> None:
+def _device_constants(module, device: str = "cpu") -> None:
     for name in module._c._method_names():
         for node in module._c._get_method(name).graph.findAllNodes("prim::Constant"):
             if node.hasAttribute("value") and node.kindOf("value") == "s" and node.s("value").startswith("cuda"):
-                node.s_("value", "cpu")
+                node.s_("value", device)
     for child in module.children():
-        _cpu_constants(child)
+        _device_constants(child, device)
 
 
 class UTMOS:
     """Predicted MOS of 16 kHz speech (listener id 288, the mean listener, as in the original demo)."""
 
-    def __init__(self, path: str | Path | None = None):
+    def __init__(self, path: str | Path | None = None, device: str = "cpu"):
         import torch
         if path is None:
             from huggingface_hub import hf_hub_download
             path = hf_hub_download(UTMOS_REPO, "utmos.jit", local_dir=cache_dir())
         self.torch = torch
-        m = torch.jit.load(str(path), map_location="cpu")
-        _cpu_constants(m)
+        self.device = torch.device(device)
+        dev = "cpu" if self.device.type == "cpu" else str(self.device if self.device.index is not None
+                                                          else torch.device("cuda", torch.cuda.current_device()))
+        m = torch.jit.load(str(path), map_location=dev)
+        _device_constants(m, dev)
         self.model = m._model.eval()
 
     def __call__(self, wav16: np.ndarray) -> float:
         torch = self.torch
         with torch.no_grad():
             x = np.round(np.clip(wav16, -1, 1) * 32767).astype(np.float32) / 32768.0
-            x = torch.from_numpy(x)[None, None]
-            one = torch.ones(1, dtype=torch.int32)
-            out = self.model(x, torch.zeros(1, dtype=torch.int32), one * 288)
+            x = torch.from_numpy(x)[None, None].to(self.device)
+            one = torch.ones(1, dtype=torch.int32, device=self.device)
+            out = self.model(x, one * 0, one * 288)
             return float(out.mean(1).squeeze(1)[0] * 2 + 3)
 
 

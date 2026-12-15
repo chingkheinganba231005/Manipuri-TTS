@@ -58,7 +58,7 @@ class TTSDataset(Dataset):
 
     def __init__(self, data_dir: str | Path, split: str, tokenizer: Tokenizer, stats: dict,
                  tone_labels: "dict | ToneLexicon | None" = None, rows: list[dict] | None = None, min_pause_frames: int = 8,
-                 exclude: set[str] | None = None):
+                 exclude: set[str] | None = None, quality: dict[str, int] | None = None):
         self.root = Path(data_dir)
         self.min_pause_frames = min_pause_frames
         self.rows = rows if rows is not None else read_manifest(self.root / f"{split}.jsonl")
@@ -71,6 +71,7 @@ class TTSDataset(Dataset):
         self.spk2id = {s: i for i, s in enumerate(stats["speakers"])}
         self.style2id = {s: i for i, s in enumerate(stats["styles"])}
         self.tone_labels = tone_labels or {}
+        self.quality = quality or {}        # recording-quality class per id (meiteilon.data.quality); 0 = unknown
         self._cache: dict[int, dict] = {}
 
     def __len__(self) -> int:
@@ -111,7 +112,7 @@ class TTSDataset(Dataset):
             "mel": mel, "pause": pause, "lf0": torch.from_numpy(lf0n.astype(np.float32)),
             "vuv": torch.from_numpy(vuv),
             "speaker": self.spk2id.get(r["speaker"], 0), "style": self.style2id.get(r["style"], 0),
-            "tone": torch.from_numpy(tone),
+            "tone": torch.from_numpy(tone), "quality": int(self.quality.get(r["id"], 0)),
         }
 
 
@@ -146,6 +147,7 @@ def collate(items: list[dict]) -> dict:
         "n_syllables": torch.tensor([it["n_syllables"] for it in items]),
         "speaker": torch.tensor([it["speaker"] for it in items]),
         "style": torch.tensor([it["style"] for it in items]),
+        "quality": torch.tensor([it.get("quality", 0) for it in items]),
     }
 
 

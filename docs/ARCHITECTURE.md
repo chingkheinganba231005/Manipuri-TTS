@@ -365,6 +365,33 @@ Two sampling refinements from recent flow-matching TTS are built in:
   32 Euler steps it did not help here (small CPU model, 30 test sentences:
   CER 0.425 with s = −1 against 0.413 without), so it is off by default.
 
+**Quality classes** (`model.quality_bins`, on in `final.yaml`). A model trained
+on a corpus learns to sound like its average recording, and the recordings are
+not all equally good: on 300 random Rasa training clips UTMOS averages 3.84
+(standard deviation 0.41, top tenth above 4.28). Part of that spread is what the
+model is told anyway, the speaker and the style (emotional styles score 2.7 to
+3.4, read speech about 4), and part is an artefact of the measure (UTMOS rates
+long clips lower: correlation −0.38 with log duration). What remains (standard
+deviation 0.27 within a speaker and style) is how well a clip came out for what
+it is. `python -m meiteilon.data.quality` scores every recording once (minutes
+on a GPU, stored as `quality.json` next to the manifests); training takes out
+the speaker-and-style means and a common log-duration slope, cuts the residuals
+of the training set into quantile classes (five in `final.yaml`), and adds a
+learned embedding of the class, initialized at zero, to the mel decoder's
+condition only, so the class can change how the speech sounds but not what is
+said or its timing. A fifth of the utterances are trained as class 0,
+"unknown", which is also what an unscored corpus gets. At synthesis the class
+is a choice: `calibrate --tune` speaks the tuning sentences as "unknown" and as
+the top two classes and keeps the one with the highest UTMOS whose CER stays
+within the tolerance of "unknown", so a class that does not help is never used.
+This follows generators conditioned on annotated or predicted recording
+quality: Parler-TTS's descriptions of the recording conditions (Lyth and King,
+2024), and Audiobox, whose training prompts carried a predicted quality score
+that was set to a high percentile at inference (Tjandra et al., 2025).
+Why it matters here: the strongest other system on the benchmark (section 7)
+scores above the recordings on UTMOS, so matching the average recording is not
+enough.
+
 ### 3.6 Vocoder (`meiteilon/vocoder.py`)
 
 NVIDIA BigVGAN-v2, 24 kHz, 100 bands, 256× upsampling (MIT license), loaded
@@ -886,6 +913,9 @@ so more steps may be needed.
 * Global variance as an over-smoothing measure: Toda & Tokuda, 2007.
 * Probabilistic duration models: Mehta et al., Interspeech 2024 (arXiv:2406.05401).
 * Corpus cleaning by recognizer and quality filters: Emilia, He et al., 2024 (arXiv:2407.05361).
+* Conditioning on recording quality: Lyth and King, 2024, natural-language guidance of TTS with synthetic
+  annotations, the basis of Parler-TTS (arXiv:2402.01912); Tjandra et al., 2025, Meta Audiobox Aesthetics
+  (arXiv:2502.05139). UTMOS: Saeki et al., 2022 (arXiv:2204.02152). DNSMOS P.835: Reddy et al., 2022.
 * Prior Meitei Mayek TTS: Irengbam et al., *Text-to-Speech System for Meitei Mayek
   Script*, arXiv:2508.06870, 2025 (Tacotron 2 + HiFi-GAN, one speaker, 40 minutes,
   ARPAbet mapping, no tone modelling; MOS 3.43).

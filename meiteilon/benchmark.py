@@ -148,6 +148,7 @@ def main() -> None:
     s.add_argument("--steps", type=int, default=32)
     s.add_argument("--temperature", type=float, default=None)
     s.add_argument("--guidance", type=float, default=None)
+    s.add_argument("--quality", type=int, default=None, help="quality class (default: the checkpoint's tuned one)")
     s.add_argument("--seed", type=int, default=1234)
     s.add_argument("--device", default="cpu")
     c = sub.add_parser("score", help="score folders of <id>.wav")
@@ -174,6 +175,8 @@ def main() -> None:
             kw["temperature"] = args.temperature
         if args.guidance is not None:
             kw["guidance"] = args.guidance
+        if args.quality is not None:
+            kw["quality"] = args.quality
         for it in load_items(args.items):
             path = out / f"{it['id']}.wav"
             if path.exists():

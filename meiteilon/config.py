@@ -42,6 +42,9 @@ class ModelConfig:
     n_mels: int = 100
     sigma_min: float = 1e-4
     cfm_cond_drop: float = 0.0         # share of utterances whose text conditions the decoder drops (enables guidance)
+    quality_bins: int = 0              # > 0: the decoder is conditioned on this many quality classes of the
+                                       # recordings (data_dir/quality.json, meiteilon.data.quality); 0 = off
+    quality_drop: float = 0.2          # share of utterances trained with the class "unknown"
     w_dur: float = 1.0
     w_prior: float = 1.0
     w_cfm: float = 1.0
