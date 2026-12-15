@@ -891,6 +891,7 @@ The scores so far (`benchmark/results.json`):
 | recordings through BigVGAN | 0.050 | 0.249 | 3.80 | 3.25 | 0.994 | 24 |
 | AI4Bharat Indic-TTS FastPitch (Bengali script) | 0.124 | 0.307 | 2.38 | 3.08 | 0.359 | 324 |
 | AI4Bharat Indic Parler-TTS | 0.181 | 0.434 | 2.87 | 3.21 | 0.306 | 344 |
+| k2-fsa OmniVoice (zero-shot voice cloning) | 0.096 | 0.254 | 3.96 | 3.36 | 0.447 | 334 |
 | MeiteiLon, small CPU model (4.8 M parameters), step 10k | 0.163 | 0.482 | 2.56 | 3.13 | 0.584 | 269 |
 | MeiteiLon, small CPU model (4.8 M parameters), step 16k | 0.117 | 0.405 | 2.67 | 3.14 | 0.594 | 267 |
 | the same, step 16k, temperature 0.667 | 0.134 | 0.417 | 2.67 | 3.12 | 0.591 | 271 |
@@ -903,12 +904,14 @@ otherwise; temperature 0.667 is what the earlier tuning rule chose at step 16k
 The resynthesis row validates the pitch match: the same melody through the
 vocoder scores 0.994. Even the small model, 10,000 to 20,000 steps into the
 final run's 150,000, has the closest melody of the systems tested, by a wide
-margin (correlation 0.647 at step 20k, against 0.359 and 0.306). Since step
-16k it also has the lowest character error rate of all the systems (0.098 at
-step 20k, against 0.124 for FastPitch), although its word error rate is still
-above FastPitch's (0.386 against 0.307). On naturalness it is between the two
-AI4Bharat systems. It gains quickly: from step 10k to 16k to 20k the CER fell
-from 0.163 to 0.117 to 0.098, and UTMOS rose from 2.56 to 2.67 to 2.70.
+margin (correlation 0.647 at step 20k, against 0.447 for OmniVoice and 0.359
+and 0.306 for the AI4Bharat systems). Its character error rate is level with
+OmniVoice's (0.098 against 0.096) and below the AI4Bharat systems' (0.124 for
+FastPitch), although its word error rate is still above OmniVoice's and
+FastPitch's (0.386 against 0.254 and 0.307). On naturalness it is between the
+two AI4Bharat systems and far below OmniVoice (2.70 against 3.96). It gains
+quickly: from step 10k to 16k to 20k the CER fell from 0.163 to 0.117 to
+0.098, and UTMOS rose from 2.56 to 2.67 to 2.70.
 
 Its errors are mostly confusions of similar sounds, typical of an undertrained
 model. By speaker:
@@ -918,22 +921,28 @@ model. By speaker:
 | recordings | 0.043 | 0.056 | 3.84 | 3.78 |
 | FastPitch | 0.152 | 0.093 | 2.40 | 2.35 |
 | Parler-TTS | 0.159 | 0.205 | 3.03 | 2.72 |
+| OmniVoice | 0.100 | 0.092 | 4.25 | 3.67 |
 | MeiteiLon step 10k | 0.138 | 0.191 | 2.80 | 2.33 |
 | MeiteiLon step 16k | 0.105 | 0.130 | 2.89 | 2.45 |
 | MeiteiLon step 20k | 0.088 | 0.108 | 2.82 | 2.58 |
 
-On the female voice MeiteiLon is the most intelligible system by far. The
-male voice lags FastPitch's; the training data are balanced (10,889 male
+On the female voice MeiteiLon is the most intelligible system (0.088,
+against 0.100 for OmniVoice and over 0.15 for the AI4Bharat systems). The
+male voice lags OmniVoice's and FastPitch's; the training data are balanced (10,889 male
 against 11,594 female utterances), and the male CER is the one falling faster
 (0.191 to 0.130 to 0.108, against FastPitch's 0.093), so the gap should close
 with training.
 
 k2-fsa's OmniVoice (2026) is a zero-shot model for over 600 languages. Here it
-clones each Rasa speaker from one training recording of 7 to 8 seconds. On two long
-female sentences it reached CER 0.073 and UTMOS 4.20 from Meitei Mayek input,
-above the recordings' UTMOS, so it is the strongest system on naturalness. Its
-full row is added when its run finishes. This is why the decoder has quality
-classes (section 3.5).
+clones each Rasa speaker from one training recording of 7 to 8 seconds, heard
+before every sentence. It is the strongest system on naturalness (UTMOS 3.96,
+above the recordings' 3.81; 4.25 on the female voice) and on word errors (WER
+0.254, against the recordings' 0.240). Its melody is generic, though
+(correlation 0.447), and its sentences are 11 % shorter than the speakers'
+own. Its model is licensed for non-commercial use only. Naturalness is
+therefore the gap the full model has to close, with nine times the parameters,
+150,000 steps, the quality classes (section 3.5) and the vocoder fine-tuned on
+its outputs.
 
 ## 8. Compute and storage
 

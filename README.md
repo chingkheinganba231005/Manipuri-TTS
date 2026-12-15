@@ -112,11 +112,11 @@ speaker, from every style, each 4 to 20 words long. The same code scores every s
 | recordings through our vocoder | 0.050 | 0.249 | 3.80 | 3.25 | 0.994 | 24 |
 | AI4Bharat Indic-TTS FastPitch (Bengali script) | 0.124 | 0.307 | 2.38 | 3.08 | 0.359 | 324 |
 | AI4Bharat Indic Parler-TTS | 0.181 | 0.434 | 2.87 | 3.21 | 0.306 | 344 |
+| k2-fsa OmniVoice (zero-shot voice cloning, 2026) | **0.096** | **0.254** | **3.96** | **3.36** | 0.447 | 334 |
 | MeiteiLon, CPU demo model (4.8 M), step 10k of 150k | 0.163 | 0.482 | 2.56 | 3.13 | 0.584 | 269 |
 | MeiteiLon, CPU demo model (4.8 M), step 16k of 150k | 0.117 | 0.405 | 2.67 | 3.14 | 0.594 | 267 |
 | MeiteiLon, same, step 16k, temperature 0.667 | 0.134 | 0.417 | 2.67 | 3.12 | 0.591 | 271 |
-| **MeiteiLon, CPU demo model (4.8 M), step 20k of 150k** | **0.098** | 0.386 | 2.70 | 3.16 | **0.647** | **247** |
-| k2-fsa OmniVoice (zero-shot, 2026) | running | | | | | |
+| **MeiteiLon, CPU demo model (4.8 M), step 20k of 150k** | 0.098 | 0.386 | 2.70 | 3.16 | **0.647** | **247** |
 
 MeiteiLon samples with temperature 0.3 and guidance 1.5 unless the row says otherwise (the tuner
 chose these at step 20k too). The temperature-0.667 row is the setting an earlier rule of
@@ -126,24 +126,34 @@ measurably sounds better ([docs](docs/ARCHITECTURE.md), section 3.8).
 
 What this says today:
 
-* **Intelligibility: MeiteiLon has the lowest character error rate of all the systems.**
-  * CER 0.098, against 0.124 for FastPitch and 0.181 for Parler-TTS, after only 20,000 of the
-    planned 150,000 steps.
-  * Female voice: CER 0.088, against 0.152 (FastPitch) and 0.159 (Parler-TTS).
-  * Male voice: 0.108, between FastPitch (0.093) and Parler-TTS (0.205).
-  * Word errors (WER 0.386) are still above FastPitch's (0.307) and below Parler-TTS's (0.434).
+* **The strongest other system is OmniVoice**, a 2026 zero-shot model for over 600 languages.
+  * It is the most natural (UTMOS 3.96, above the recordings' 3.81) and makes the fewest word
+    errors (WER 0.254, against the recordings' 0.240).
+  * It hears 7 to 8 s of the real speaker before every sentence, and its model is licensed for
+    non-commercial use only (CC-BY-NC-4.0).
+  * Its sentences are 11 % shorter than the speakers' own.
+* **Intelligibility: MeiteiLon and OmniVoice have the lowest character error rates.**
+  * CER 0.098 for MeiteiLon and 0.096 for OmniVoice, against 0.124 for FastPitch and 0.181 for
+    Parler-TTS. MeiteiLon is at only 20,000 of its planned 150,000 steps.
+  * Female voice: MeiteiLon is the most intelligible system (CER 0.088, against 0.100 for
+    OmniVoice, 0.152 for FastPitch and 0.159 for Parler-TTS).
+  * Male voice: 0.108, behind OmniVoice (0.092) and FastPitch (0.093), ahead of Parler-TTS (0.205).
+  * Word errors (WER 0.386) are still above OmniVoice's (0.254) and FastPitch's (0.307), and below
+    Parler-TTS's (0.434).
   * From step 10k to 16k to 20k the CER fell from 0.163 to 0.117 to 0.098, and it is still
     improving (next table).
 * **Tone and intonation: MeiteiLon is the best, by a wide margin.**
-  * Its pitch contours correlate 0.65 with the real speaker's on the same sentence, against 0.36 and
-    0.31 for the other systems.
+  * Its pitch contours correlate 0.65 with the real speaker's on the same sentence, against 0.45
+    for OmniVoice and 0.36 and 0.31 for the AI4Bharat systems.
   * They are 77 to 97 cents closer.
   * This is the job of the tone lexicon and the syllable prosody model.
-* **Naturalness (UTMOS):**
-  * MeiteiLon is above FastPitch (2.70 against 2.38) and below Parler-TTS (2.87).
-  * Per voice: female 2.82 against Parler-TTS's 3.03, male 2.58 against 2.72.
-  * OmniVoice scores about 4.2 on its first sentences, above the recordings themselves. That is the
-    target for the full model and the quality classes.
+* **Naturalness (UTMOS) is the largest gap:**
+  * MeiteiLon is above FastPitch (2.70 against 2.38), below Parler-TTS (2.87) and far below
+    OmniVoice (3.96).
+  * Per voice: female 2.82 against 4.25 (OmniVoice) and 3.03 (Parler-TTS); male 2.58 against 3.67
+    and 2.72.
+  * Closing it is the job of the full model (nine times larger, 150,000 steps on a GPU) and the
+    vocoder fine-tuning on its outputs.
 * **The vocoder is transparent:** CER 0.050 against 0.049, UTMOS 3.80 against 3.81, pitch
   correlation 0.994.
   * So **every remaining gap is the acoustic model's**.

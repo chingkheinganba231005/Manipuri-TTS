@@ -56,7 +56,7 @@ model's row is added after its GPU run.
 | MeiteiLon demo, step 16k (temperature 0.3, guidance 1.5) | 0.117 | 0.405 | 2.67 | 3.14 | 0.594 | 267 |
 | MeiteiLon demo, step 16k, temperature 0.667 (the earlier tuning rule's choice) | 0.134 | 0.417 | 2.67 | 3.12 | 0.591 | 271 |
 | MeiteiLon demo, step 20k (temperature 0.3, guidance 1.5) | 0.098 | 0.386 | 2.70 | 3.16 | 0.647 | 247 |
-| k2-fsa OmniVoice | running | | | | | |
+| k2-fsa OmniVoice | 0.096 | 0.254 | 3.96 | 3.36 | 0.447 | 334 |
 
 ## Reproduce
 
