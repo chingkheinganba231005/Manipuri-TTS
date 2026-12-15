@@ -351,7 +351,13 @@ Two sampling refinements from recent flow-matching TTS are built in:
   which pushes every frame further towards what its text and pitch contour
   imply. Speaker and style are never dropped. Guidance doubles the decoder's
   work per step (the two fields are computed in one batch); a model trained
-  without dropout gets w = 0.
+  without dropout gets w = 0. On the small CPU model (step 10k, 30 validation
+  sentences, temperature 0.3) guidance took the CER from 0.202 (w = 0) to
+  0.164 (0.7), 0.146 (1.5), 0.148 (2.0) and 0.136 (3.0); at temperature 0.667
+  from 0.245 to 0.177 (0.7) and 0.153 (1.5). On the 40 benchmark sentences
+  (section 7) w = 3 gave the same CER as 1.5 (0.162 against 0.163) but lower
+  naturalness and quality (UTMOS 2.32 against 2.56, DNSMOS 2.97 against
+  3.13), so the tuning grid stops at 1.5.
 * **Sway sampling** (F5-TTS): the solver's time steps are warped,
   t = u + s · (cos(πu/2) − 1 + u), so that with s < 0 more of them fall early
   in the flow, where the coarse structure of the mel is decided
