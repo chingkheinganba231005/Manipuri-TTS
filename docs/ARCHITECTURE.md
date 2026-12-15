@@ -946,8 +946,39 @@ so more steps may be needed.
   full corpus to settle (section 5).
 * **Pronunciation choices need native review.** A consonant letter without a
   vowel sign is read with the inherent vowel. That is correct for native
-  words, but loanwords and names may drop it: ꯃꯅꯤꯄꯨꯔ is parsed
-  `ma.ni.pu.ra`, and the model must learn the shortened vowel from audio.
+  words, but loanwords and names often drop it after ꯔ and ꯁ: ꯃꯅꯤꯄꯨꯔ is
+  parsed `ma.ni.pu.ra` and said "Manipur". The parser keeps the vowel token
+  and leaves its length to the duration model. We checked that this works.
+  `scripts/silent_vowels.py` measures every open inherent vowel (word-final,
+  or before another consonant letter) in 2,411 training recordings. It uses
+  the step-20k demo model: the alignment gives the length in the recording,
+  and the duration predictor the model's own choice. Two frames (21 ms) or
+  less is not heard as a syllable.
+
+  | open inherent vowel | n | recordings, median | 2 frames or less | model, median |
+  |---|---|---|---|---|
+  | after ꯔ, not word-initial, not in an Apun cluster | 1,610 | 21 ms | 64 % | 21 ms |
+  | after ꯔ in an Apun cluster (ꯅꯠꯇ꯭ꯔꯒ, ꯄ꯭ꯔꯙꯥꯟ) | 262 | 64 ms | 16 % | 61 ms |
+  | after word-initial ꯔ (ꯔꯊ, ꯔꯃꯟꯅ) | 13 | 107 ms | 0 % | 111 ms |
+  | after ꯁ, not word-initial, not in an Apun cluster | 1,211 | 11 ms | 91 % | 12 ms |
+  | after word-initial ꯁ | 246 | 75 ms | 15 % | 61 ms |
+  | after ꯕ ꯅ ꯗ ꯒ (reference) | 11,579 | 85 ms | 10 % | 83 ms |
+
+  The 10 % of the reference row is the alignment's noise floor. The drop
+  happens after consonants and after vowels alike (ꯑꯣꯏꯔꯕ, ꯑꯣꯔꯗꯔ), word-final
+  and word-medial alike (ꯁꯔꯀꯥꯔꯅ, ꯃꯅꯤꯄꯨꯔꯒꯤ). Word by word the model follows
+  the speakers: over the 113 words with at least three vowels after a
+  non-initial ꯔ, the aligned and predicted medians correlate at 0.70.
+  On loanwords that occur nowhere in the training text, not even inside a
+  longer word, the model predicts 11 to 32 ms after ꯔ and ꯁ (ꯁꯨꯄꯔꯃꯥꯔꯀꯦꯠ,
+  ꯄꯔꯐꯦꯛꯠ, ꯒꯦꯁꯇꯍꯥꯎꯁ, ꯄꯣꯁꯇꯃꯥꯁꯇꯔ). So no parser rule was added. A rule would also remove the short vowel some native forms keep
+  (ꯂꯩꯔꯕ 32 ms, ꯇꯧꯔꯕ 27 ms, against 11 ms in ꯁꯔꯀꯥꯔꯅ). It would also change
+  the token sequences, so the tone lexicon, MeiteiLon-BERT and every
+  measurement above would have to be redone. Other letters behave
+  differently (ꯊ after a coda keeps its vowel: 85 ms over 81 cases), so the
+  finding does not extend beyond ꯔ and ꯁ. Writing Apun (ꯃꯅꯤꯄꯨꯔ꯭) removes
+  the vowel outright.
+
   Number words also need confirmation (`NUMBER_WORDS_NEED_REVIEW` in
   `meiteilon/frontend/numbers.py`). `scripts/audit_text.py` writes the review
   sheets.

@@ -264,6 +264,7 @@ wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", breaks={0: "
 | `scripts/prune_checkpoints.py` | keeps only the newest BigVGAN checkpoints while it trains |
 | `scripts/export_model.py` | writes a small inference checkpoint |
 | `scripts/mos_kit.py` | blind listening test (MOS) as one HTML page, and its scoring |
+| `scripts/silent_vowels.py` | is the written inherent vowel spoken? Its length in the recordings and in the model's prediction, by consonant letter and by what comes before it |
 
 ## What was found along the way
 
@@ -294,6 +295,16 @@ All of this was measured on the real corpus. The details and numbers are in
   * More sampling noise did not sound more natural either. At step 16k, temperature 0.667 instead
     of 0.3 left UTMOS at 2.67 but raised the benchmark CER from 0.117 to 0.134. So the tuner keeps
     the lowest error rate unless UTMOS shows a real gain.
+* **Loanwords drop the vowel after ꯔ and ꯁ, and the model learned this without a rule** (section 9).
+  * Inside a word, speakers usually skip the written vowel after a bare ꯔ: median 21 ms, and 64 %
+    of the 1,610 cases last two frames or less. After ꯁ the median is 11 ms (91 %). Ordinary
+    vowels, after ꯕ ꯅ ꯗ ꯒ, last 85 ms.
+  * The vowel stays when ꯔ starts the word (107 ms) or is joined by Apun, as in ꯄ꯭ꯔꯙꯥꯟ (64 ms).
+  * The model's predictions match: 21 ms after ꯔ, 12 ms after ꯁ. That holds for loanwords that are
+    not in the training text (ꯁꯨꯄꯔꯃꯥꯔꯀꯦꯠ, ꯄꯔꯐꯦꯛꯠ, ꯒꯦꯁꯇꯍꯥꯎꯁ, ꯄꯣꯁꯇꯃꯥꯁꯇꯔ: 11 to 32 ms).
+  * So the parser keeps the vowel token. A rule that deletes it would also delete the short vowel
+    that some native forms keep (ꯂꯩꯔꯕ: 32 ms), and the tone lexicon and MeiteiLon-BERT would have
+    to be rebuilt.
 * **Recording quality varies within the corpus** (section 3.5).
   * The UTMOS of training clips has a standard deviation of 0.27, even within one speaker and style.
   * The quality classes are built on this.
@@ -318,7 +329,7 @@ assets/         tone lexicon (+ review sheet, report, classifier), MeiteiLon-BER
 benchmark/      the 40 test sentences, runners for the other systems, how to reproduce
 configs/        final (the one run), B_parser (baseline), A/B_nophrase/C/D ablations, E_full, aligner_cpu, debug_tiny
 docs/           architecture, measurements and references; review of the v2 prototype; pipeline figure
-scripts/        script conversion, text audit, vocoder fine-tuning, export, listening test
+scripts/        script conversion, text audit, vocoder fine-tuning, export, listening test, vowel check
 notebooks/      Colab notebook
 tests/          unit tests and an end-to-end pipeline test on synthetic data
 ```
@@ -333,7 +344,9 @@ pytest -m "not slow"      # without the end-to-end pipeline test
 ## Needs native-speaker review
 
 * Number words: `NUMBER_WORDS_NEED_REVIEW` in `meiteilon/frontend/numbers.py`.
-* Loanwords and names where the inherent vowel is not pronounced: ꯃꯅꯤꯄꯨꯔ is parsed `ma.ni.pu.ra`.
+* Loanwords and names where the inherent vowel is not pronounced. ꯃꯅꯤꯄꯨꯔ is parsed `ma.ni.pu.ra`,
+  and the model says the last vowel in 18 ms, as speakers do (21 ms). Writing Apun (ꯃꯅꯤꯄꯨꯔ꯭)
+  removes the vowel outright. Is a vowel heard in native forms such as ꯂꯩꯔꯕ?
 * The tone lexicon ([`assets/tone_lexicon.tsv`](assets/tone_lexicon.tsv)):
   * Does each word's pattern of LEVEL and FALL match how it is said?
   * Some spellings stand for two words of different tone. For example, ꯃꯤ is "man" with a falling
