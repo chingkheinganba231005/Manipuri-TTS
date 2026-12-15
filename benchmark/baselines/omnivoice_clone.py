@@ -1,6 +1,6 @@
 """OmniVoice (k2-fsa, zero-shot TTS for 600+ languages incl. Manipuri; code Apache-2.0, model CC-BY-NC-4.0)
 on the benchmark sentences. Each Rasa speaker is cloned from one of their training recordings
-(benchmark/omnivoice_refs.json: about 7 s each, transcribed exactly by the Manipuri recognizer), so it
+(benchmark/omnivoice_refs.json: 7.0 and 7.8 s, transcribed exactly by the Manipuri recognizer), so it
 speaks in the same voice as the test recordings; the language is given as "mni".
 Needs `pip install omnivoice` (torch); the model is k2-fsa/OmniVoice on the Hugging Face Hub.
 

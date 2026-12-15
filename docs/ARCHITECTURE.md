@@ -847,21 +847,37 @@ The scores so far (`benchmark/results.json`):
 | recordings through BigVGAN | 0.050 | 0.249 | 3.80 | 3.25 | 0.994 | 24 |
 | AI4Bharat Indic-TTS FastPitch (Bengali script) | 0.124 | 0.307 | 2.38 | 3.08 | 0.359 | 324 |
 | AI4Bharat Indic Parler-TTS | 0.181 | 0.434 | 2.87 | 3.21 | 0.306 | 344 |
-| MeiteiLon, small CPU model (4.8 M parameters, step 10k) | 0.163 | 0.482 | 2.56 | 3.13 | 0.584 | 269 |
+| MeiteiLon, small CPU model (4.8 M parameters), step 10k | 0.163 | 0.482 | 2.56 | 3.13 | 0.584 | 269 |
+| MeiteiLon, small CPU model (4.8 M parameters), step 16k | 0.134 | 0.417 | 2.67 | 3.12 | 0.591 | 271 |
+
+MeiteiLon's sampling: temperature 0.3 and guidance 1.5 at step 10k; at step
+16k the settings `calibrate --tune` chose (temperature 0.667, guidance 1.5).
 
 The resynthesis row validates the pitch match: the same melody through the
-vocoder scores 0.994. Even the small model, a fifteenth of the way through the
-final run's schedule, has the closest melody of the systems tested, by a wide
+vocoder scores 0.994. Even the small model, 10,000 to 16,000 steps into the
+final run's 150,000, has the closest melody of the systems tested, by a wide
 margin. It is between the two AI4Bharat systems on intelligibility and
-naturalness.
+naturalness, and it gains quickly: from step 10k to 16k the CER fell from
+0.163 to 0.134 and UTMOS rose from 2.56 to 2.67.
 
 Its errors are mostly confusions of similar sounds, typical of an undertrained
-model. They are spread over both speakers: CER F 0.138, M 0.191, against
-FastPitch's 0.152 and 0.093. The training data are balanced (10,889 male
-against 11,594 female utterances), so the gap should close with training.
+model. By speaker:
+
+| system | CER F | CER M | UTMOS F | UTMOS M |
+|---|---|---|---|---|
+| recordings | 0.043 | 0.056 | 3.84 | 3.78 |
+| FastPitch | 0.152 | 0.093 | 2.40 | 2.35 |
+| Parler-TTS | 0.159 | 0.205 | 3.03 | 2.72 |
+| MeiteiLon step 10k | 0.138 | 0.191 | 2.80 | 2.33 |
+| MeiteiLon step 16k | 0.118 | 0.152 | 2.80 | 2.54 |
+
+On the female voice MeiteiLon is already the most intelligible system. The
+male voice lags; the training data are balanced (10,889 male against 11,594
+female utterances), and the male CER is the one falling faster (0.191 to
+0.152), so the gap should close with training.
 
 k2-fsa's OmniVoice (2026) is a zero-shot model for over 600 languages. Here it
-clones each Rasa speaker from one 7-second training recording. On two long
+clones each Rasa speaker from one training recording of 7 to 8 seconds. On two long
 female sentences it reached CER 0.073 and UTMOS 4.20 from Meitei Mayek input,
 above the recordings' UTMOS, so it is the strongest system on naturalness. Its
 full row is added when its run finishes. This is why the decoder has quality

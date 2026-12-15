@@ -88,7 +88,7 @@ references. [docs/REVIEW_v2.md](docs/REVIEW_v2.md) has what changed from the v2 
 * **Tested:**
   * Every stage runs end to end on a small synthetic corpus with the Rasa layout
     (`tests/fake_rasa.py`).
-  * 147 tests pass in under a minute on a CPU.
+  * 148 tests pass in under a minute on a CPU.
 * **Shown to work on real data at small scale:**
   * A model with the same recipe at a ninth of the size (4.8 M parameters) is training on the real
     corpus on a 4-core CPU.
@@ -112,23 +112,29 @@ speaker, from every style, each 4 to 20 words long. The same code scores every s
 | recordings through our vocoder | 0.050 | 0.249 | 3.80 | 3.25 | 0.994 | 24 |
 | AI4Bharat Indic-TTS FastPitch (Bengali script) | 0.124 | 0.307 | 2.38 | 3.08 | 0.359 | 324 |
 | AI4Bharat Indic Parler-TTS | 0.181 | 0.434 | 2.87 | 3.21 | 0.306 | 344 |
-| **MeiteiLon, CPU demo model** (4.8 M, step 10k of 150k) | 0.163 | 0.482 | 2.56 | 3.13 | **0.584** | **269** |
+| MeiteiLon, CPU demo model (4.8 M), step 10k of 150k | 0.163 | 0.482 | 2.56 | 3.13 | 0.584 | **269** |
+| **MeiteiLon, CPU demo model (4.8 M), step 16k of 150k** | 0.134 | 0.417 | 2.67 | 3.12 | **0.591** | 271 |
 | k2-fsa OmniVoice (zero-shot, 2026) | running | | | | | |
+
+MeiteiLon's sampling settings: step 10k at temperature 0.3 and guidance 1.5; step 16k at the
+settings `calibrate --tune` chose for it (temperature 0.667, guidance 1.5).
 
 What this says today:
 
 * **Tone and intonation: MeiteiLon is already the best, by a wide margin.**
-  * Its pitch contours correlate 0.58 with the real speaker's on the same sentence, against 0.36 and
+  * Its pitch contours correlate 0.59 with the real speaker's on the same sentence, against 0.36 and
     0.31 for the other systems.
-  * They are 55 to 75 cents closer.
+  * They are 53 to 73 cents closer.
   * This is the job of the tone lexicon and the syllable prosody model.
 * **Intelligibility:**
-  * The small demo model has had a fifteenth of the planned training. It already beats Parler-TTS:
-    CER 0.163 against 0.181.
-  * It is behind FastPitch (0.124).
-  * It is still improving quickly (next table).
+  * The small demo model has had 16,000 of the planned 150,000 steps. It already beats Parler-TTS
+    clearly: CER 0.134 against 0.181.
+  * It is close behind FastPitch (0.124), and ahead of it on the female voice (CER 0.118 against
+    0.152); on the male voice FastPitch is still ahead (0.093 against 0.152).
+  * Between steps 10k and 16k its CER fell from 0.163 to 0.134, and it is still improving (next
+    table).
 * **Naturalness (UTMOS):**
-  * MeiteiLon is above FastPitch (2.56 against 2.38) and below Parler-TTS (2.87).
+  * MeiteiLon is above FastPitch (2.67 against 2.38) and below Parler-TTS (2.87).
   * OmniVoice scores about 4.2 on its first sentences, above the recordings themselves. That is the
     target for the full model and the quality classes.
 * **The vocoder is transparent:** CER 0.050 against 0.049, UTMOS 3.80 against 3.81, pitch

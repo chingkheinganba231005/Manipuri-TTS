@@ -35,10 +35,26 @@ could not be installed where this benchmark was run; a runner can be added the s
 Things that favour one system or another, worth stating in a paper:
 
 * Parler-TTS was trained on data that includes Rasa, possibly these very sentences.
-* OmniVoice hears 7 s of the target speaker before each sentence; MeiteiLon learned the same speakers in training.
+* OmniVoice hears 7 to 8 s of the target speaker before each sentence; MeiteiLon learned the same speakers in training.
 * FastPitch speaks other voices than the recordings (the pitch match removes each contour's mean and
   compares only its shape) and reads a machine conversion to Bengali script (75 % of the words from a
   lexicon built from Rasa's parallel spellings, the rest by rule), which can cost it some CER.
+
+## Results
+
+Scored on CPU; `results.json` has every number and the per-sentence rows. MeiteiLon here is the small
+CPU demo model (4.8 M parameters, a ninth of the final model), part way through training; the full
+model's row is added after its GPU run.
+
+| system | CER ↓ | WER ↓ | UTMOS ↑ | DNSMOS ↑ | pitch corr ↑ | pitch RMSE (cents) ↓ |
+|---|---|---|---|---|---|---|
+| recordings | 0.049 | 0.240 | 3.81 | 3.25 | | |
+| recordings through BigVGAN | 0.050 | 0.249 | 3.80 | 3.25 | 0.994 | 24 |
+| AI4Bharat Indic-TTS FastPitch | 0.124 | 0.307 | 2.38 | 3.08 | 0.359 | 324 |
+| AI4Bharat Indic Parler-TTS | 0.181 | 0.434 | 2.87 | 3.21 | 0.306 | 344 |
+| MeiteiLon demo, step 10k (temperature 0.3, guidance 1.5) | 0.163 | 0.482 | 2.56 | 3.13 | 0.584 | 269 |
+| MeiteiLon demo, step 16k (tuned: temperature 0.667, guidance 1.5) | 0.134 | 0.417 | 2.67 | 3.12 | 0.591 | 271 |
+| k2-fsa OmniVoice | running | | | | | |
 
 ## Reproduce
 
