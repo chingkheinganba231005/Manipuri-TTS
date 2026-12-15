@@ -2,7 +2,10 @@
 export OpenVoiceOS-Model-Exports/parlertts-multi-indic-unicode (no gated download, no GPU).
 The generation loop follows upstream Parler-TTS and phoonnx's IndicParlerAdapter (both Apache-2.0):
 delay pattern over 9 DAC codebooks, end-of-speech one codebook at a time, sampling at temperature 1.0
-(the upstream default). The voices are AI4Bharat's recommended Manipuri speakers, Laishram and Ranjit.
+(the upstream default) over the 1,024 DAC codes and end-of-speech only. The logits also cover BOS and 63
+unused ids; with one random stream shared by all sentences, one of those drawn at the same step cut five
+clips at exactly 682 frames, so each sentence has its own stream and those ids are masked.
+The voices are AI4Bharat's recommended Manipuri speakers, Laishram and Ranjit.
 Needs onnxruntime, tokenizers, numpy, soundfile, and about 6 GB of memory; the Flan-T5 description
 encoder runs in a first pass on its own (run the command twice).
 
@@ -12,6 +15,7 @@ encoder runs in a first pass on its own (run the command twice).
 import argparse
 import json
 import time
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -102,7 +106,7 @@ def main():
         if path.exists():
             continue
         t0 = time.time()
-        rng = np.random.default_rng(a.seed)
+        rng = np.random.default_rng([a.seed, zlib.crc32(it["id"].encode())])   # its own stream per sentence
         hid, mask = desc_states[it["speaker"]]
         prompt = np.asarray([prompt_tok.encode(it["text"]).ids], np.int64)
         max_length = min(a.max_new_tokens + 1, MAX_LENGTH)
@@ -120,6 +124,7 @@ def main():
             if seen[first_unfinished] > 0 and first_unfinished < NUM_CB - 1:
                 first_unfinished += 1
             lg[np.arange(NUM_CB) > first_unfinished, EOS] = -np.inf
+            lg[:, EOS + 1:] = -np.inf      # BOS and the unused ids are never audio: one sampled would cut the clip
             nxt = sample(lg, a.temperature, rng)
             nxt = np.where(unfinished, nxt, PAD)
             raw = np.concatenate([raw, nxt[:, None]], axis=-1)
