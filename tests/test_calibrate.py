@@ -40,3 +40,14 @@ def test_fit_calibration_and_synthesis_kwargs():
     kw = synthesis_calibration({"calibration": calib})
     assert kw["dur_scale"] == calib["dur_scale"] and tuple(kw["break_bias"].shape) == (2, 3)
     assert synthesis_calibration({}) == {}
+
+
+def test_pick_setting_prefers_natural_within_tolerance():
+    from meiteilon.calibrate import pick_setting, tuned_sampling
+    scores = [{"temperature": 0.3, "guidance": 0.7, "cer": 0.200}, {"temperature": 0.667, "guidance": 0.7, "cer": 0.205},
+              {"temperature": 0.667, "guidance": 1.5, "cer": 0.203}, {"temperature": 0.8, "guidance": 0.0, "cer": 0.300}]
+    assert pick_setting(scores, 0.01) == scores[1]            # more noise, less guidance, CER within 0.01
+    assert pick_setting(scores, 0.0) == scores[0]
+    assert tuned_sampling({"calibration": {"dur_scale": 1.1, "temperature": 0.5, "guidance": 0.7}}) == \
+        {"temperature": 0.5, "guidance": 0.7}
+    assert tuned_sampling({"calibration": {"dur_scale": 1.1}}) == {} and tuned_sampling({}) == {}

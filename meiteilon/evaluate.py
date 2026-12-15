@@ -57,7 +57,7 @@ import torch
 from .audio import MelConfig, extract_f0, f0_range, interpolate_lf0, mel_spectrogram
 from .data.dataset import TTSDataset, collate, to_device
 from .frontend.tokenizer import WB, Tokenizer
-from .calibrate import synthesis_calibration
+from .calibrate import synthesis_calibration, tuned_sampling
 from .model.decoder import sampling_defaults
 from .model.modules import sequence_mask
 from .model.phrasing import boundary_mask, break_names, break_targets, syllable_phrase_final
@@ -147,7 +147,8 @@ def main() -> None:
     ap.add_argument("--vocoder", default="nvidia/bigvgan_v2_24khz_100band_256x")
     ap.add_argument("--vocoder_generator", default=None)
     ap.add_argument("--steps", type=int, default=32)
-    ap.add_argument("--temperature", type=float, default=0.667)
+    ap.add_argument("--temperature", type=float, default=None,
+                    help="decoder noise scale (default: the checkpoint's tuned value, else the model default)")
     ap.add_argument("--prosody_temperature", type=float, default=0.8)
     ap.add_argument("--guidance", type=float, default=None,
                     help="decoder classifier-free guidance (default: the model's, see model/decoder.py)")
@@ -190,8 +191,9 @@ def main() -> None:
     out = Path(args.out)
     (out / "wavs").mkdir(parents=True, exist_ok=True)
 
-    sampling = sampling_defaults(cfg.model.cfm_cond_drop)
-    sampling.update({k: v for k, v in (("guidance", args.guidance), ("sway", args.sway)) if v is not None})
+    sampling = {**sampling_defaults(cfg.model.cfm_cond_drop), **tuned_sampling(meta)}
+    sampling.update({k: v for k, v in (("temperature", args.temperature), ("guidance", args.guidance),
+                                       ("sway", args.sway)) if v is not None})
     if not args.no_calibration:
         sampling.update(synthesis_calibration(meta, device))
     rows: list[dict] = []
@@ -209,7 +211,7 @@ def main() -> None:
             torch.manual_seed(args.seed)
             res = model.synthesize(batch["tokens"], batch["x_lengths"], batch["speaker"], batch["style"],
                                    n_syllables=batch["n_syllables"], n_steps=args.steps,
-                                   temperature=args.temperature, prosody_temperature=args.prosody_temperature,
+                                   prosody_temperature=args.prosody_temperature,
                                    durations=None if ref is None else ref["durations"], **sampling)
             log_mel = denormalize_mel(res["mel"][0].float(), meta)
         wav = voc(log_mel[None])[0].cpu().numpy()

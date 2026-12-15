@@ -27,14 +27,16 @@ import torch.nn as nn
 
 from .modules import AttentionBlock, ConvNeXtBlock, SinusoidalEmbedding
 
-DEFAULT_GUIDANCE = 0.7   # classifier-free guidance strength (CosyVoice's value)
-DEFAULT_SWAY = 0.0       # sway sampling coefficient (F5-TTS uses -1)
+DEFAULT_TEMPERATURE = 0.667  # noise scale (Matcha-TTS's value); meiteilon.calibrate --tune picks one per model
+DEFAULT_GUIDANCE = 0.7       # classifier-free guidance strength (CosyVoice's value)
+DEFAULT_SWAY = 0.0           # sway sampling coefficient (F5-TTS uses -1)
 
 
 def sampling_defaults(cond_drop: float) -> dict:
     """Decoder sampling options for a model trained with this cond_drop: guidance
     only where training taught the unconditional field."""
-    return {"guidance": DEFAULT_GUIDANCE if cond_drop > 0 else 0.0, "sway": DEFAULT_SWAY}
+    return {"temperature": DEFAULT_TEMPERATURE, "guidance": DEFAULT_GUIDANCE if cond_drop > 0 else 0.0,
+            "sway": DEFAULT_SWAY}
 
 
 class FlowEstimator(nn.Module):

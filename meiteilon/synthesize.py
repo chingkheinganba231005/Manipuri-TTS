@@ -32,11 +32,11 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .calibrate import synthesis_calibration
+from .calibrate import synthesis_calibration, tuned_sampling
 from .data.dataset import TOKEN_KEYS
 from .frontend.normalize import Chunk, NormalizedText, normalize_text
 from .frontend.tokenizer import ROLES, Tokenizer
-from .model.decoder import DEFAULT_GUIDANCE, DEFAULT_SWAY, sampling_defaults
+from .model.decoder import DEFAULT_GUIDANCE, DEFAULT_SWAY, DEFAULT_TEMPERATURE, sampling_defaults
 from .model.phrasing import break_names, word_boundary_tokens
 from .utils import default_device, denormalize_mel, load_model
 
@@ -124,8 +124,8 @@ class MeiteiLonTTS:
         self.sample_rate = self.meta["mel"]["sample_rate"]
         self.hop = self.meta["mel"]["hop_length"]
         self.break_names = break_names(len(self.cfg.model.break_ms) + 1) if self.cfg.model.phrasing else ()
-        defaults = sampling_defaults(self.cfg.model.cfm_cond_drop)
-        self.guidance, self.sway = defaults["guidance"], defaults["sway"]
+        defaults = {**sampling_defaults(self.cfg.model.cfm_cond_drop), **tuned_sampling(self.meta)}
+        self.temperature, self.guidance, self.sway = defaults["temperature"], defaults["guidance"], defaults["sway"]
         # Timing calibration (meiteilon.calibrate), applied unless use_calibration is False.
         self.calibration = synthesis_calibration(self.meta, self.device)
         self.use_calibration = True
@@ -154,7 +154,7 @@ class MeiteiLonTTS:
     # -- core ----------------------------------------------------------------------
     @torch.no_grad()
     def synthesize_sentence(self, norm: NormalizedText, speaker: int, style: int, length_scale: float = 1.0,
-                            n_steps: int = 32, temperature: float = 0.667, prosody_temperature: float = 0.8,
+                            n_steps: int = 32, temperature: float | None = None, prosody_temperature: float = 0.8,
                             tones: list[int] | None = None, solver: str = "euler", breaks: list[int] | None = None,
                             break_temperature: float = 0.0, guidance: float | None = None,
                             sway: float | None = None) -> dict:
@@ -184,7 +184,8 @@ class MeiteiLonTTS:
         out = self.model.synthesize(
             tok, torch.tensor([len(ts)], device=d), torch.tensor([speaker], device=d), torch.tensor([style], device=d),
             n_syllables=torch.tensor([ts.n_syllables], device=d), length_scale=length_scale, n_steps=n_steps,
-            temperature=temperature, prosody_temperature=prosody_temperature, tone_override=tone_override,
+            temperature=self.temperature if temperature is None else temperature,
+            prosody_temperature=prosody_temperature, tone_override=tone_override,
             solver=solver, break_override=break_override, break_temperature=break_temperature,
             guidance=self.guidance if guidance is None else guidance, sway=self.sway if sway is None else sway,
             **(self.calibration if self.use_calibration else {}))
@@ -193,7 +194,7 @@ class MeiteiLonTTS:
         return out
 
     def __call__(self, text: str, speaker: str | None = None, style: str | None = None, length_scale: float = 1.0,
-                 n_steps: int = 32, temperature: float = 0.667, prosody_temperature: float = 0.8,
+                 n_steps: int = 32, temperature: float | None = None, prosody_temperature: float = 0.8,
                  seed: int | None = 1234, tones: list[int] | None = None, solver: str = "euler",
                  breaks=None, break_temperature: float = 0.0, guidance: float | None = None,
                  sway: float | None = None, return_details: bool = False):
@@ -297,12 +298,13 @@ def main() -> None:
     ap.add_argument("--style", default=None)
     ap.add_argument("--length_scale", type=float, default=1.0, help=">1 slower, <1 faster")
     ap.add_argument("--steps", type=int, default=32, help="flow-matching ODE steps")
-    ap.add_argument("--temperature", type=float, default=0.667)
+    ap.add_argument("--temperature", type=float, default=None,
+                    help=f"noise scale of the mel decoder (default: the checkpoint's tuned value, else {DEFAULT_TEMPERATURE})")
     ap.add_argument("--prosody_temperature", type=float, default=0.8)
     ap.add_argument("--solver", choices=["euler", "midpoint"], default="euler")
     ap.add_argument("--guidance", type=float, default=None,
-                    help=f"classifier-free guidance of the mel decoder (default {DEFAULT_GUIDANCE} for models "
-                         f"trained with model.cfm_cond_drop > 0, else 0)")
+                    help=f"classifier-free guidance of the mel decoder (default: the checkpoint's tuned value, else "
+                         f"{DEFAULT_GUIDANCE} for models trained with model.cfm_cond_drop > 0, else 0)")
     ap.add_argument("--sway", type=float, default=None,
                     help=f"flow-time warp of the decoder's steps, -1..0 (default {DEFAULT_SWAY})")
     ap.add_argument("--breaks", default=None,

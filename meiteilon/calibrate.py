@@ -16,9 +16,20 @@ corrected after training:
   logits, separately for spaces and for punctuation, until every class is
   predicted as often as it occurs in the aligned recordings (prior matching).
 
+With --tune (needs the [asr] extra and the vocoder) the decoder's sampling is
+chosen too: validation sentences are synthesized at every temperature (and,
+for a model trained with condition dropout, every guidance strength) of a
+small grid, transcribed by the Manipuri speech recognizer, and the setting
+with the lowest character error rate is kept; among settings within
+--tolerance of it, the one with the most noise and the least guidance (the
+most natural detail). A low temperature makes an undertrained decoder far
+more intelligible, a well-trained one much less so, which is why the choice
+is made per checkpoint.
+
 The result goes into the checkpoint (meta["calibration"], the checkpoint is
 rewritten in place unless --out is given); meiteilon.synthesize and
-meiteilon.evaluate apply it by default (--no_calibration turns it off).
+meiteilon.evaluate apply it by default (--no_calibration turns the timing
+off; explicit --temperature or --guidance override the tuned values).
 """
 
 from __future__ import annotations
@@ -149,6 +160,46 @@ def synthesis_calibration(meta: dict, device=None) -> dict:
     return out
 
 
+def tuned_sampling(meta: dict) -> dict:
+    """Decoder sampling chosen by --tune (temperature, guidance), empty without one."""
+    c = meta.get("calibration") or {}
+    return {k: float(c[k]) for k in ("temperature", "guidance") if c.get(k) is not None}
+
+
+def pick_setting(scores: list[dict], tolerance: float) -> dict:
+    """Lowest CER; within tolerance of it, the highest temperature, then the lowest guidance."""
+    best = min(r["cer"] for r in scores)
+    near = [r for r in scores if r["cer"] <= best + tolerance]
+    return max(near, key=lambda r: (r["temperature"], -r["guidance"]))
+
+
+def tune(ckpt: Path, rows: list[dict], temperatures, guidances, device, asr_source=None) -> list[dict]:
+    """CER and WER of these validation sentences at every sampling setting (timing calibrated)."""
+    from .asr import ASR_REPO, ManipuriASR, error_counts, pooled
+    from .synthesize import MeiteiLonTTS
+    tts = MeiteiLonTTS(ckpt, device=str(device))
+    asr = ManipuriASR(asr_source or ASR_REPO)
+    scores = []
+    for t in temperatures:
+        for w in guidances:
+            counts = []
+            for r in rows:
+                wav, sr = tts(r["text"], speaker=r["speaker"], style=r["style"], temperature=t, guidance=w, seed=1234)
+                counts.append(error_counts(r["text"], asr.transcribe(wav, sr)))
+            res = {"temperature": t, "guidance": w, **pooled(counts)}
+            print(f"[tune] temperature {t} guidance {w}: CER {res['cer']:.4f} WER {res['wer']:.4f}", flush=True)
+            scores.append(res)
+    return scores
+
+
+def save_calibration(src: Path, out: Path, calib: dict) -> None:
+    ck = load_checkpoint(src)
+    ck["meta"]["calibration"] = calib
+    tmp = out.with_name(out.name + ".tmp")
+    torch.save(ck, tmp)
+    os.replace(tmp, out)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--ckpt", required=True)
@@ -157,6 +208,13 @@ def main() -> None:
     ap.add_argument("--max_utts", type=int, default=400)
     ap.add_argument("--out", default=None, help="write the calibrated checkpoint here (default: in place)")
     ap.add_argument("--dry_run", action="store_true", help="print the calibration, write nothing")
+    ap.add_argument("--tune", action="store_true", help="also pick the decoder's temperature and guidance by ASR")
+    ap.add_argument("--tune_utts", type=int, default=40, help="validation sentences per sampling setting")
+    ap.add_argument("--temperatures", type=float, nargs="+", default=[0.3, 0.5, 0.667, 0.8])
+    ap.add_argument("--guidances", type=float, nargs="+", default=[0.0, 0.7, 1.5],
+                    help="tried only for models trained with model.cfm_cond_drop > 0")
+    ap.add_argument("--tolerance", type=float, default=0.01, help="CER margin within which more natural settings win")
+    ap.add_argument("--asr", default=None, help="speech recognizer (default: meiteilon.asr.ASR_REPO)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default=None)
     args = ap.parse_args()
@@ -173,14 +231,20 @@ def main() -> None:
     print(json.dumps(report, ensure_ascii=False, indent=1))
     if args.dry_run:
         return
-    ck = load_checkpoint(args.ckpt)
-    ck["meta"]["calibration"] = calib
     out = Path(args.out or args.ckpt)
-    tmp = out.with_name(out.name + ".tmp")
-    torch.save(ck, tmp)
-    os.replace(tmp, out)
+    save_calibration(Path(args.ckpt), out, calib)
     print(f"[calibrate] wrote {out}: dur_scale {calib['dur_scale']}"
           + (f", break_bias {calib['break_bias']}" if "break_bias" in calib else ""))
+    if args.tune:
+        rows = [ds.rows[int(i)] for i in np.random.default_rng(args.seed + 1).permutation(len(ds))[: args.tune_utts]]
+        guidances = args.guidances if cfg.model.cfm_cond_drop > 0 else [0.0]
+        scores = tune(out, rows, args.temperatures, guidances, device, args.asr)
+        best = pick_setting(scores, args.tolerance)
+        calib.update({"temperature": best["temperature"], "guidance": best["guidance"],
+                      "tune": {"n_utts": len(rows), "tolerance": args.tolerance, "scores": scores}})
+        save_calibration(out, out, calib)
+        print(f"[calibrate] sampling: temperature {best['temperature']}, guidance {best['guidance']} "
+              f"(CER {best['cer']:.4f})")
 
 
 if __name__ == "__main__":

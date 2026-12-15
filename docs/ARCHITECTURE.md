@@ -376,9 +376,29 @@ hundred validation recordings, in minutes and without retraining:
   punctuation, while class accuracy drops by under one point
   (0.652 to 0.646).
 
-`python -m meiteilon.calibrate --ckpt ... --data_dir ...` writes both into the
-checkpoint (`meta["calibration"]`); synthesis and evaluation apply them by
-default (`--no_calibration` turns them off).
+On 30 test sentences the calibrated model's speech is as long as the
+recordings (duration ratio 1.015, from 0.907) and slightly clearer
+(ASR CER 0.413, from 0.427).
+
+**Sampling (`--tune`).** The decoder's noise scale matters more than either.
+On the same small model, test CER falls from 0.427 at the usual temperature
+0.667 to 0.349 at 0.4 and 0.305 at 0.2. What it costs: the frame-to-frame
+movement of the log-mel over speech frames is 0.91 of the recordings' at
+0.667, 0.87 at 0.4 and 0.85 at 0.2 (1.02 at 1.0), so a cooler sampler
+smooths fine temporal detail, while the overall spectral spread (global
+variance) stays within 5 % of the recordings' at every temperature. How much
+intelligibility the noise costs depends on how well the decoder has
+learned to remove it, so the temperature (and, for a model trained with
+condition dropout, the guidance strength) is chosen per checkpoint: `--tune`
+synthesizes 40 validation sentences at each setting of a small grid
+(temperature 0.3, 0.5, 0.667, 0.8; guidance 0, 0.7, 1.5), scores them with
+the speech recognizer, and keeps the lowest CER, preferring among settings
+within 0.01 of it the one with the most noise and the least guidance.
+
+`python -m meiteilon.calibrate --ckpt ... --data_dir ... [--tune]` writes all
+of it into the checkpoint (`meta["calibration"]`); synthesis and evaluation
+apply it by default (`--no_calibration` turns the timing off; an explicit
+`--temperature` or `--guidance` overrides the tuned value).
 
 ## 4. Variants (ablation ladder)
 

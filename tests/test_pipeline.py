@@ -287,3 +287,7 @@ def test_calibrate_and_use(corpus: Path, full: Path, tmp_path: Path, monkeypatch
     tts.use_calibration = False
     _, _, plain = tts(text, n_steps=1, return_details=True)
     assert slow["mels"][0].shape[1] > 1.5 * plain["mels"][0].shape[1]   # pauses are not scaled
+    # tuned sampling (calibrate --tune) becomes the synthesizer's default
+    from meiteilon.calibrate import save_calibration
+    save_calibration(dst, dst, {**calib, "temperature": 0.3, "guidance": 0.0})
+    assert MeiteiLonTTS(dst, vocoder="none", device="cpu").temperature == 0.3
