@@ -6,6 +6,8 @@ about 51 hours of studio recordings, neutral and emotional styles).
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/chingkheinganba231005/Manipuri-TTS/blob/main/notebooks/MeiteiLon_TTS_Colab.ipynb)
 
+![MeiteiLon TTS: architecture and training pipeline](docs/architecture.png)
+
 * **Script-native frontend.** A syllable parser for the abugida: inherent vowel, vowel signs, Lonsum
   codas, Apun Iyek clusters, off-glides and Lum Iyek. Text normalization covers numbers and
   punctuation. One token per sound, with factorized role features.

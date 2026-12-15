@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1010" viewBox="0 0 1100 1010" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#495057"/></marker></defs>
+<rect width="1100" height="1010" fill="#ffffff"/>
+<text x="40" y="38" font-size="24" font-weight="700" fill="#212529">MeiteiLon TTS</text>
+<text x="232" y="38" font-size="15" fill="#868e96">from Meitei Mayek text to speech, and how it is trained</text>
+<rect x="40" y="62" width="620" height="62" rx="10" fill="#f1f3f5" stroke="#868e96" stroke-width="2"/>
+<text x="54" y="86" font-size="16" font-weight="700" fill="#212529">Meitei Mayek text</text>
+<text x="54" y="107" font-size="13" fill="#495057">numbers become words; punctuation becomes 4 break types</text>
+<rect x="40" y="154" width="620" height="74" rx="10" fill="#e7f5ff" stroke="#4dabf7" stroke-width="2"/>
+<text x="54" y="178" font-size="16" font-weight="700" fill="#212529">Syllable parser</text>
+<text x="54" y="199" font-size="13" fill="#495057">onset, nucleus, off-glide, coda; Apun Iyek clusters; Lum Iyek</text>
+<text x="54" y="217" font-size="13" fill="#495057">one token per sound, plus a token for every space and punctuation mark</text>
+<rect x="40" y="258" width="620" height="74" rx="10" fill="#edf2ff" stroke="#748ffc" stroke-width="2"/>
+<text x="54" y="282" font-size="16" font-weight="700" fill="#212529">Conformer encoder</text>
+<text x="54" y="303" font-size="13" fill="#495057">6 layers, d = 256, rotary attention, speaker and style embeddings</text>
+<text x="54" y="321" font-size="13" fill="#495057">gives token states h and a prior mean of the mel (mu)</text>
+<rect x="40" y="362" width="300" height="112" rx="10" fill="#fff4e6" stroke="#ffa94d" stroke-width="2"/>
+<text x="54" y="386" font-size="16" font-weight="700" fill="#212529">Alignment</text>
+<text x="54" y="407" font-size="13" fill="#495057">training: Monotonic Alignment</text>
+<text x="54" y="425" font-size="13" fill="#495057">Search; silences of 80 ms or more</text>
+<text x="54" y="443" font-size="13" fill="#495057">stay on spaces and punctuation</text>
+<text x="54" y="461" font-size="13" fill="#495057">inference: duration predictor</text>
+<rect x="360" y="362" width="300" height="112" rx="10" fill="#f3f0ff" stroke="#9775fa" stroke-width="2"/>
+<text x="374" y="386" font-size="16" font-weight="700" fill="#212529">Phrasing</text>
+<text x="374" y="407" font-size="13" fill="#495057">every space and punctuation mark</text>
+<text x="374" y="425" font-size="13" fill="#495057">gets a gap class: joined, short</text>
+<text x="374" y="443" font-size="13" fill="#495057">pause or long pause; spoken-phrase</text>
+<text x="374" y="461" font-size="13" fill="#495057">embeddings are added to h</text>
+<rect x="40" y="504" width="620" height="92" rx="10" fill="#ebfbee" stroke="#51cf66" stroke-width="2"/>
+<text x="54" y="528" font-size="16" font-weight="700" fill="#212529">Syllable prosody</text>
+<text x="54" y="549" font-size="13" fill="#495057">pool tokens into syllables; pseudo-tone head (level / falling)</text>
+<text x="54" y="567" font-size="13" fill="#495057">flow matching over a 4-point log-F0 contour for each rhyme</text>
+<text x="54" y="585" font-size="13" fill="#495057">the contour becomes a pitch embedding</text>
+<rect x="40" y="626" width="620" height="74" rx="10" fill="#fff0f6" stroke="#f783ac" stroke-width="2"/>
+<text x="54" y="650" font-size="16" font-weight="700" fill="#212529">Flow-matching mel decoder</text>
+<text x="54" y="671" font-size="13" fill="#495057">10 ConvNeXt blocks with attention, conditioned on aligned h and pitch</text>
+<text x="54" y="689" font-size="13" fill="#495057">32 Euler steps from noise give a 100-band log-mel</text>
+<rect x="40" y="730" width="620" height="56" rx="10" fill="#e3fafc" stroke="#3bc9db" stroke-width="2"/>
+<text x="54" y="754" font-size="16" font-weight="700" fill="#212529">BigVGAN-v2 vocoder (24 kHz)</text>
+<text x="54" y="775" font-size="13" fill="#495057">log-mel to waveform</text>
+<line x1="350" y1="124" x2="350" y2="154" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
+<line x1="350" y1="228" x2="350" y2="258" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
+<line x1="350" y1="596" x2="350" y2="626" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
+<line x1="350" y1="700" x2="350" y2="730" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
+<line x1="190" y1="332" x2="190" y2="362" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
+<line x1="190" y1="474" x2="296" y2="504" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
+<line x1="510" y1="332" x2="510" y2="362" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
+<line x1="510" y1="474" x2="403" y2="504" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
+<line x1="670" y1="182" x2="694" y2="182" stroke="#ced4da" stroke-width="2"/>
+<text x="704" y="188" font-size="13" font-weight="700" fill="#343a40">Parser and normalizer</text>
+<text x="704" y="205" font-size="12" fill="#6c757d">fixed rules, no vocabulary file</text>
+<line x1="670" y1="286" x2="694" y2="286" stroke="#ced4da" stroke-width="2"/>
+<text x="704" y="292" font-size="13" font-weight="700" fill="#343a40">Loss: prior (mel vs mu)</text>
+<text x="704" y="309" font-size="12" fill="#6c757d">alignment learned jointly</text>
+<line x1="670" y1="396" x2="694" y2="396" stroke="#ced4da" stroke-width="2"/>
+<text x="704" y="402" font-size="13" font-weight="700" fill="#343a40">Loss: duration, gap class</text>
+<text x="704" y="419" font-size="12" fill="#6c757d">no labels: classes come from</text>
+<text x="704" y="436" font-size="12" fill="#6c757d">the pauses in the recordings</text>
+<line x1="670" y1="530" x2="694" y2="530" stroke="#ced4da" stroke-width="2"/>
+<text x="704" y="536" font-size="13" font-weight="700" fill="#343a40">Loss: contour flow, tone</text>
+<text x="704" y="553" font-size="12" fill="#6c757d">tones found by clustering the</text>
+<text x="704" y="570" font-size="12" fill="#6c757d">pitch of neutral speech</text>
+<line x1="670" y1="644" x2="694" y2="644" stroke="#ced4da" stroke-width="2"/>
+<text x="704" y="650" font-size="13" font-weight="700" fill="#343a40">Loss: conditional flow matching</text>
+<line x1="670" y1="742" x2="694" y2="742" stroke="#ced4da" stroke-width="2"/>
+<text x="704" y="748" font-size="13" font-weight="700" fill="#343a40">Pretrained, then fine-tuned</text>
+<text x="704" y="765" font-size="12" fill="#6c757d">on Rasa recordings</text>
+<text x="40" y="838" font-size="18" font-weight="700" fill="#212529">Training pipeline</text>
+<rect x="40" y="856" width="150" height="96" rx="10" fill="#f8f9fa" stroke="#adb5bd" stroke-width="2"/>
+<text x="54" y="880" font-size="16" font-weight="700" fill="#212529">0  Prepare</text>
+<text x="54" y="901" font-size="13" fill="#495057">Rasa Manipuri,</text>
+<text x="54" y="919" font-size="13" fill="#495057">24 kHz mel, F0,</text>
+<text x="54" y="937" font-size="13" fill="#495057">text parsed</text>
+<rect x="214" y="856" width="150" height="96" rx="10" fill="#f8f9fa" stroke="#adb5bd" stroke-width="2"/>
+<text x="228" y="880" font-size="16" font-weight="700" fill="#212529">1  Train B</text>
+<text x="228" y="901" font-size="13" fill="#495057">alignment,</text>
+<text x="228" y="919" font-size="13" fill="#495057">phrasing,</text>
+<text x="228" y="937" font-size="13" fill="#495057">baseline decoder</text>
+<line x1="193" y1="904" x2="211" y2="904" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
+<rect x="388" y="856" width="150" height="96" rx="10" fill="#f8f9fa" stroke="#adb5bd" stroke-width="2"/>
+<text x="402" y="880" font-size="16" font-weight="700" fill="#212529">2  Find tones</text>
+<text x="402" y="901" font-size="13" fill="#495057">cluster rhyme</text>
+<text x="402" y="919" font-size="13" fill="#495057">pitch; check</text>
+<text x="402" y="937" font-size="13" fill="#495057">consistency</text>
+<line x1="367" y1="904" x2="385" y2="904" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
+<rect x="562" y="856" width="150" height="96" rx="10" fill="#f8f9fa" stroke="#adb5bd" stroke-width="2"/>
+<text x="576" y="880" font-size="16" font-weight="700" fill="#212529">3  Train C, D, E</text>
+<text x="576" y="901" font-size="13" fill="#495057">pitch, tones,</text>
+<text x="576" y="919" font-size="13" fill="#495057">flow prosody</text>
+<text x="576" y="937" font-size="13" fill="#495057">(warm start from B)</text>
+<line x1="541" y1="904" x2="559" y2="904" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
+<rect x="736" y="856" width="150" height="96" rx="10" fill="#f8f9fa" stroke="#adb5bd" stroke-width="2"/>
+<text x="750" y="880" font-size="16" font-weight="700" fill="#212529">4  Vocoder</text>
+<text x="750" y="901" font-size="13" fill="#495057">fine-tune</text>
+<text x="750" y="919" font-size="13" fill="#495057">BigVGAN-v2</text>
+<text x="750" y="937" font-size="13" fill="#495057">on Rasa</text>
+<line x1="715" y1="904" x2="733" y2="904" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
+<rect x="910" y="856" width="150" height="96" rx="10" fill="#f8f9fa" stroke="#adb5bd" stroke-width="2"/>
+<text x="924" y="880" font-size="16" font-weight="700" fill="#212529">5  Evaluate</text>
+<text x="924" y="901" font-size="13" fill="#495057">pitch, tone, gap</text>
+<text x="924" y="919" font-size="13" fill="#495057">metrics; native</text>
+<text x="924" y="937" font-size="13" fill="#495057">listening test</text>
+<line x1="889" y1="904" x2="907" y2="904" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
+<text x="40" y="982" font-size="13" fill="#495057">Every run resumes after a disconnect: last.pt is saved to Google Drive every 30 minutes, on interruption and at the end.</text>
+</svg>
