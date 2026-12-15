@@ -39,3 +39,19 @@ def test_dnsmos_windows_and_resampling():
     assert len(DNSMOS.windows(np.zeros(16000 * 12, np.float32))) == 3    # 9.01 s windows hopped by 1 s
     assert DNSMOS.windows(np.zeros(0, np.float32)) == []
     assert len(to16k(np.zeros(24000, np.float32), 24000)) == 16000
+
+
+def _voiced(f0_hz: np.ndarray, sr: int = 16000) -> np.ndarray:
+    phase = 2 * np.pi * np.cumsum(f0_hz) / sr
+    return (0.3 * sum(np.sin(k * phase) / k for k in range(1, 8))).astype(np.float32)
+
+
+def test_pitch_match_rewards_the_same_contour():
+    from meiteilon.benchmark import pitch_match
+    t = np.arange(32000) / 16000
+    ref = 200 + 40 * np.sin(2 * np.pi * 0.7 * t)
+    same = pitch_match(_voiced(ref * 1.2), _voiced(ref), "F")   # same tune in a higher key
+    flat = pitch_match(_voiced(np.full_like(t, 210.0)), _voiced(ref), "F")
+    assert same["vuv_err"] == 0.0 and same["f0_corr"] > 0.8
+    assert abs(flat["f0_corr"]) < 0.3 and flat["f0_rmse_cents"] > same["f0_rmse_cents"]
+    assert np.isnan(pitch_match(np.zeros(100, np.float32), _voiced(ref))["f0_corr"])

@@ -10,6 +10,10 @@ the speaker and style, and the path of the recording. A system is a folder of
 * intelligibility: CER and WER of AI4Bharat's Manipuri IndicConformer
   (`meiteilon.asr`) against the Meitei Mayek text, pooled;
 * naturalness: UTMOS; audio quality: DNSMOS P.835 (`meiteilon.mos`);
+* pitch (the carrier of tone): the system's F0 contour against the recording's
+  of the same sentence and speaker, aligned by DTW on MFCCs; per utterance the
+  correlation and RMSE (cents) of log-F0 with each contour's mean removed, on
+  frames voiced in both, and the voicing disagreement;
 * speaking time against the recording.
 
     python -m meiteilon.benchmark synth --ckpt runs/final/best_asr.pt --out bench/meiteilon
@@ -38,6 +42,48 @@ def load_items(path: str | Path = DEFAULT_ITEMS) -> list[dict]:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+def _f0_track(wav16: np.ndarray, speaker: str | None) -> tuple[np.ndarray, np.ndarray]:
+    """(times, F0 in Hz, 0 = unvoiced) every 10 ms with Praat's autocorrelation tracker, the speaker's range."""
+    from .audio import _praat_f0, f0_range
+    lo, hi = f0_range(speaker)
+    f0, t = _praat_f0(np.asarray(wav16, np.float64), 16000, 0.01, lo, hi)
+    return t, f0
+
+
+def pitch_match(wav16: np.ndarray, ref16: np.ndarray, speaker: str | None = None) -> dict:
+    """How closely a rendering follows the recording's pitch: DTW on MFCCs (10 ms frames) aligns the two;
+    along the path, log-F0 (semitones, each contour's own mean removed) is compared where both are voiced."""
+    import librosa
+    nan = {"f0_corr": float("nan"), "f0_rmse_cents": float("nan"), "vuv_err": float("nan")}
+    feats = []
+    for x in (wav16, ref16):
+        m = librosa.feature.mfcc(y=np.asarray(x, np.float32), sr=16000, n_mfcc=13, n_fft=400, hop_length=160)
+        feats.append((m - m.mean(1, keepdims=True)) / (m.std(1, keepdims=True) + 1e-5))
+    if min(f.shape[1] for f in feats) < 5:
+        return nan
+    _, path = librosa.sequence.dtw(X=feats[0], Y=feats[1], metric="euclidean")
+    path = path[::-1]
+    tracks = []
+    for x, f in zip((wav16, ref16), feats):
+        t, f0 = _f0_track(x, speaker)
+        centers = np.arange(f.shape[1]) * 0.01
+        if len(t) == 0:
+            return nan
+        idx = np.clip(np.searchsorted(t, centers), 0, len(t) - 1)
+        tracks.append(f0[idx])
+    a, b = tracks[0][path[:, 0]], tracks[1][path[:, 1]]
+    va, vb = a > 0, b > 0
+    both = va & vb
+    out = {"vuv_err": float(np.mean(va != vb))}
+    if both.sum() < 10:
+        return {**nan, **out}
+    sa, sb = 12 * np.log2(a[both]), 12 * np.log2(b[both])
+    sa, sb = sa - sa.mean(), sb - sb.mean()
+    out["f0_corr"] = float(np.corrcoef(sa, sb)[0, 1])
+    out["f0_rmse_cents"] = float(100 * np.sqrt(np.mean((sa - sb) ** 2)))
+    return out
+
+
 def summarize(rows: list[dict]) -> dict:
     """Pooled error rates, mean quality scores and total speaking time against the recordings."""
     if not rows:
@@ -47,6 +93,7 @@ def summarize(rows: list[dict]) -> dict:
     mean = lambda k: float(np.nanmean([r[k] for r in rows]))  # noqa: E731
     return {"n": len(rows), "cer": ce / max(1, ch), "wer": we / max(1, wn), "utmos": mean("utmos"),
             "dnsmos_ovrl": mean("ovrl"), "dnsmos_sig": mean("sig"), "dnsmos_bak": mean("bak"),
+            **({k: mean(k) for k in ("f0_corr", "f0_rmse_cents", "vuv_err")} if "f0_corr" in rows[0] else {}),
             "dur_ratio": sum(r["dur"] for r in rows) / max(1e-9, sum(r["dur_ref"] for r in rows))}
 
 
@@ -65,14 +112,19 @@ def score_system(name: str, wav_dir: Path | None, items: list[dict], data_dir: P
         x = to16k(wav, sr)
         ref_info = sf.info(ref_path) if ref_path.exists() else None
         hyp = asr.transcribe(x, 16000)
+        pitch = {}
+        if ref_path.exists() and wav_dir is not None:
+            ref, rsr = sf.read(ref_path, dtype="float32")
+            pitch = pitch_match(x, to16k(ref, rsr), it["speaker"])
         rows.append({"id": it["id"], "speaker": it["speaker"], "style": it.get("style"), "hyp": hyp,
-                     **error_counts(it["text"], hyp), "utmos": utmos(x), **dnsmos(x), "dur": len(x) / 16000,
+                     **error_counts(it["text"], hyp), "utmos": utmos(x), **dnsmos(x), **pitch, "dur": len(x) / 16000,
                      "dur_ref": ref_info.duration if ref_info else float("nan")})
     return {"summary": summarize(rows), "rows": rows}
 
 
 COLUMNS = [("cer", "CER ↓", "{:.3f}"), ("wer", "WER ↓", "{:.3f}"), ("utmos", "UTMOS ↑", "{:.2f}"),
-           ("dnsmos_ovrl", "DNSMOS ↑", "{:.2f}"), ("dur_ratio", "time / recording", "{:.2f}")]
+           ("dnsmos_ovrl", "DNSMOS ↑", "{:.2f}"), ("f0_corr", "pitch corr ↑", "{:.3f}"),
+           ("f0_rmse_cents", "pitch RMSE (cents) ↓", "{:.0f}"), ("dur_ratio", "time / recording", "{:.2f}")]
 
 
 def table(results: dict, labels: dict | None = None) -> str:
