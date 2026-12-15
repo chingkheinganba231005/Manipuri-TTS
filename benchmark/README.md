@@ -26,7 +26,7 @@ empty). Every system is scored by the same code, on CPU, in one run.
 | **MeiteiLon TTS** (this repository) | Meitei Mayek | the two Rasa speakers (trained on them) | this repository | `python -m meiteilon.benchmark synth` |
 | AI4Bharat Indic Parler-TTS | Meitei Mayek | AI4Bharat's recommended Manipuri speakers, Laishram (F) and Ranjit (M), by text description | Apache-2.0 | `baselines/indic_parler_onnx.py` (ONNX export, upstream sampling) |
 | AI4Bharat Indic-TTS FastPitch + HiFi-GAN | Bengali script | its own female and male (IndicTTS data) | MIT | `baselines/indictts_fastpitch.py` |
-| k2-fsa OmniVoice (2026, zero-shot, 600+ languages) | Meitei Mayek or Bengali script, whichever it reads better (`--script`; checked on two sentences) | cloned from one training recording of each Rasa speaker (`omnivoice_refs.json`) | code Apache-2.0, model CC-BY-NC-4.0 | `baselines/omnivoice_clone.py` |
+| k2-fsa OmniVoice (2026, zero-shot, 600+ languages) | Meitei Mayek (on two sentences CER 0.073 against 0.134 from the Bengali-script spelling, `--script beng`) | cloned from one training recording of each Rasa speaker (`omnivoice_refs.json`) | code Apache-2.0, model CC-BY-NC-4.0 | `baselines/omnivoice_clone.py` |
 
 Not included: IITM SPRING Lab's FastSpeech2 for Manipuri (Bengali script). Its text frontend sends
 every word outside its 16,725-word pronunciation dictionary through the Indic unified parser, which
