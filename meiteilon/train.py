@@ -256,6 +256,10 @@ def train(cfg: Config, device: str | None = None) -> Path:
         print("[train] warning: n_tones > 0 but no tone_labels: the tone head gets no supervision")
     if tone_labels and not mc.n_tones:
         print("[train] note: tone labels given but n_tones = 0; they are ignored")
+    if tone_labels and mc.n_tones:
+        names = json.loads(Path(tc.tone_labels).read_text(encoding="utf-8")).get("names")
+        if names:
+            meta["tone_names"] = list(names)  # shown by synthesize --explain
 
     frame_ms = 1000.0 * meta["mel"]["hop_length"] / meta["mel"]["sample_rate"]
     min_pause = first_frame(float(mc.break_ms[0]), frame_ms)  # silences this long are pauses

@@ -4,7 +4,7 @@ from meiteilon.tone.lexical import (cohen_kappa, context_residuals, discover_lex
                                     variance_components)
 
 
-def _table(lexical: bool, seed: int = 0, n_words: int = 150):
+def _table(lexical: bool, seed: int = 0, n_words: int = 150, axis: int = 1):
     """Syllables of repeated words: a hidden class per word (level or falling slope), an onset
     effect on height, and token noise larger than the class difference."""
     rng = np.random.default_rng(seed)
@@ -18,7 +18,7 @@ def _table(lexical: bool, seed: int = 0, n_words: int = 150):
     cls, onset = np.array(cls), np.array(onset)
     n = len(keys)
     feats = rng.normal(0, 1.5, (n, 4))
-    feats[:, 1] += np.where(cls == 1, -2.0, 0.0)                       # slope
+    feats[:, axis] += np.where(cls == 1, -2.0, 0.0)                    # slope (or height) of the class
     feats[:, 0] += np.where(onset == "K", 1.0, 0.0)                     # onset effect on height
     factors = {"onset": np.array([onset_class(o) for o in onset]), "speaker": rng.choice(["M", "F"], n)}
     return feats, keys, factors, hidden
@@ -54,6 +54,7 @@ def test_lexical_classes_are_found_and_checked():
     assert "slope" in ch["features"] and ch["kappa"] > 0.5 and abs(ch["shuffled"]) < 0.15
     lab = np.array([out["key_labels"][(f"w{w}", 0)] for w in range(len(hidden))])
     assert (lab == hidden).mean() > 0.9                    # FALL (label 1) is the falling class
+    assert out["names"] == ["LEVEL", "FALL"]
     fall = out["classes"][1]["mean_features"]["slope"]
     assert fall < out["classes"][0]["mean_features"]["slope"]
 
@@ -67,3 +68,11 @@ def test_no_lexical_classes_without_word_effects():
 def test_cohen_kappa():
     a = np.array([0, 0, 1, 1])
     assert cohen_kappa(a, a, 2) == 1.0 and cohen_kappa(a, 1 - a, 2) == -1.0
+
+
+def test_classes_named_after_what_separates_them():
+    feats, keys, factors, hidden = _table(True, axis=0)        # classes differ in height
+    out = discover_lexical(feats, np.ones(len(keys), dtype=bool), keys, factors, ks=[2], min_count=4, reps=2)
+    assert out["names"] == ["HIGH", "LOW"] and out["axis"] == "height"
+    lab = np.array([out["key_labels"][(f"w{w}", 0)] for w in range(len(hidden))])
+    assert (lab == hidden).mean() > 0.9                        # label 1 (LOW) is the lowered class

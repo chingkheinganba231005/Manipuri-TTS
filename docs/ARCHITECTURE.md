@@ -56,7 +56,7 @@ Preparation (`meiteilon.data.prepare_rasa`):
    │  inference: duration predictor, each gap kept in its class  ──► durations
    ▼
  syllables: pool tokens (whole syllable + rhyme), 2-layer Conformer over syllables
-   │  pseudo-tone head (K = 2: level / falling)
+   │  pseudo-tone head (K = 2 classes of word pitch)
    │  prosody flow: flow matching over 4-point rhyme log-F0 contours
    ▼
  contour rendered to frames (piecewise linear) ──► pitch embedding
@@ -151,6 +151,37 @@ penalty applies from the first step. Switching it on only once the alignment
 had formed (step 300 of 1,500) was worse: by then the vowels held the pauses,
 moving them set training back, and 83 % of the gaps ended up in the right
 class instead of 100 %.
+
+**Vowels start where voicing starts.** A second stable but wrong state shows
+up in real speech. Each syllable onset gets a token and so does its vowel, and
+MAS let the onset take the first part of the vowel. In the first real-data
+run (section 5) the voicing of K, T and P onsets, by third of each onset, was
+0.33, 0.78 and 0.90. Onsets averaged 107 ms and vowels 60 ms, and nothing
+changed between step 500 and step 4,000. The parser knows which tokens are
+voiceless consonants, and the pitch track knows which frames are voiced, so
+MAS is guided with both (parser tokens only: a character token carries its
+vowel):
+
+* `model.voicing_penalty` (0.5 nat per mel bin) for each voiced frame on a
+  voiceless obstruent: K, KH, P, PH, T, TH, CH, S;
+* `model.vowel_voicing_penalty` (0.1) for each unvoiced frame on a vowel. It
+  is small because vowels can be devoiced and pitch trackers miss creaky
+  voice.
+
+On the same data, model and steps, with the guide:
+
+| | without | with |
+|---|---|---|
+| voicing of K/T/P onsets, by third | 0.33 / 0.78 / 0.90 | 0.09 / 0.00 / 0.00 |
+| voicing of vowels, by third | 0.75 / 0.75 / 0.70 | 0.81 / 0.93 / 0.91 |
+| mean onset / vowel | 107 / 60 ms | 61 / 100 ms |
+| syllables voiced enough for a pitch contour | 52 % | 81 % |
+| validation loss at step 4,000: duration / prior / mel | 0.705 / 1.068 / 0.406 | 0.537 / 1.061 / 0.392 |
+
+Pauses stayed on spaces and punctuation (96.7 % of the silences inside
+sentences, against 98.2 %). Predicting gaps on unseen sentences was no
+worse (pause F1 0.52, against 0.49). A_char aligns without this guide, which
+is part of what the parser contributes.
 
 ### 3.3 Phrasing (`meiteilon/model/phrasing.py`)
 
@@ -288,10 +319,11 @@ C, D and E start from B's weights. A and B_nophrase are optional when compute
 is short; B_nophrase against B is the cheapest way to show what phrasing adds
 (pause placement in `--mode free`, and listening).
 
-## 5. Pseudo-tone discovery (`meiteilon/tone/`)
+## 5. Tone discovery (`meiteilon/tone/`)
 
 Written Meitei Mayek does not mark tone (Lum Iyek is rare and inconsistently
-used), so tone labels are discovered from the recordings:
+used, and absent from the Rasa transcripts checked), so tone labels are
+discovered from the recordings:
 
 1. Align every utterance with B.
 2. Sample each rhyme's 4-point log-F0 contour, in semitones relative to the
@@ -300,28 +332,62 @@ used), so tone labels are discovered from the recordings:
    alignment has a pause (section 3.3); `--phrases text` uses punctuation only.
 3. Features: height, slope and curvature of the rhyme contour, and height
    relative to the neighbouring syllables.
-4. Fit a Gaussian mixture on syllables from **neutral styles** that do **not
-   end a spoken phrase** (emotion and boundary tones would otherwise dominate). BIC is
-   reported for K = 1 to 5; K = 2 by default (Manipuri is usually described as
-   having a level and a falling tone). Classes are ordered by slope.
-5. Keep labels with posterior ≥ 0.7; everything else is −1 and is never a
-   target.
-6. **Checks**, written to `tone_report.md`:
-   * pauses: the share of spaces where the alignment has a pause. Read speech
-     pauses at a minority of spaces; if most spaces show one, the aligner is
-     undertrained;
-   * lexical consistency: does the same syllable of the same word receive the
-     same label across the corpus, compared with shuffled labels? Lexical
-     tone predicts a clear excess over chance; intonation does not;
-   * confounds: label shares by coda type, position in the word, speaker and
-     vowel (stop codas and phrase position also shape F0);
-   * Lum Iyek: whether marked syllables fall into one class;
-   * `tone_lexicon.tsv`: the majority pattern of every frequent word, for
-     native speakers to check against their knowledge of minimal pairs.
+4. Find classes. Only syllables from **neutral styles** that do **not end a
+   spoken phrase** are used, since emotion and boundary tones would otherwise
+   dominate.
 
-**Decision rule.** If the excess over chance is small, or the classes mostly
-track coda type or position, do not use D/E's tone head (train E with
-`model.n_tones=0`): the prosody flow still models syllable pitch without
+**Word-level classes (`--method lexical`, the default; `meiteilon/tone/lexical.py`).**
+A single syllable's pitch in read speech mixes lexical tone, sentence
+intonation and phonetic effects. One occurrence says little about the tone,
+but all occurrences of the same syllable of the same word together say a lot:
+
+* the effects of speaker, style, vowel, coda, onset class, position in the
+  word and quarter of the sentence are removed by least squares. These are
+  main effects only, which cannot spell out a syllable, so they cannot absorb
+  a word's own pitch;
+* occurrences are grouped by (word, syllable index). The between-group share
+  of the variance (ICC) is estimated, and each group's mean is shrunk towards
+  zero by its reliability, so a word heard twice counts for less than one
+  heard fifty times;
+* the groups heard at least 5 times are clustered. Several feature sets,
+  k-means or a diagonal Gaussian mixture, and optionally several K are tried.
+  The one kept is the one that best **reproduces across independent halves
+  of the corpus**: every group's occurrences are split at random, each half
+  is clustered on its own, and the halves' agreement (Cohen's kappa) is
+  compared with shuffled halves, over 8 random splits;
+* every occurrence of a classified group gets the group's class as its tone
+  label, phrase-final and emotional ones included. A tone label is a property
+  of the word, which the tone head can learn from the text;
+* classes are named after what separates them. With K = 2, if the slopes
+  differ more than the heights (each relative to its spread over groups), the
+  names are LEVEL / FALL, as Manipuri's two tones are usually described;
+  otherwise HIGH / LOW;
+* `tone_model.pkl` is a logistic regression from one syllable's features to
+  its class. `meiteilon.evaluate` uses it to compare synthesis with recording.
+
+**Single-syllable mixture (`--method token`).** The first method: a Gaussian
+mixture over single syllables, keeping labels with posterior ≥ 0.7. It is
+kept for comparison and failed on real speech (below).
+
+**Checks**, written to `tone_report.md`:
+
+* pauses: the share of spaces where the alignment has a pause. Read speech
+  pauses at a minority of spaces; if most spaces show one, the aligner is
+  undertrained. Also the share of silent frames aligned to a space, a
+  punctuation mark or a sentence edge;
+* split-half agreement of every candidate, and the ICC and context R² per
+  feature;
+* single syllables: does the classifier give the same syllable of the same
+  word the same label across the corpus, compared with shuffled labels?
+* confounds: label shares by coda type, position in the word, speaker and
+  vowel;
+* Lum Iyek: whether marked syllables fall into one class;
+* `tone_lexicon.tsv`: the pattern of every frequent word, for native speakers
+  to check against their knowledge of minimal pairs.
+
+**Decision rule.** If the chosen split-half kappa is not clearly above
+shuffled (below about 0.2), the classes are not lexical: train D/E with
+`model.n_tones=0`. The prosody model still predicts syllable pitch without
 labels.
 
 **Check on synthetic speech.** `tests/fake_rasa.py` renders speech-like audio.
@@ -329,10 +395,11 @@ Every syllable of every word has a fixed hidden tone (level or falling), and
 half of the words are followed by a pause. The check used a small B trained
 for 1,500 steps on 154 such utterances:
 
-* discovery found the two classes (mean slopes −0.2 and −4.1 semitones);
-* the labels agreed with the hidden tones on 99 % of labeled syllables, in
-  both seeds tried;
-* lexical consistency was 0.995, against 0.64 for shuffled labels.
+* single-syllable mixture: two classes found (mean slopes −0.2 and −4.1
+  semitones); labels agreed with the hidden tones on 99 % of labeled
+  syllables in both seeds; lexical consistency 0.995 against 0.64 shuffled;
+* word-level classes: slope chosen, split-half kappa 1.00 (shuffled 0.03),
+  99.0 % agreement with the hidden tones.
 
 Without the pause penalty of section 3.2, the vowels took the pauses, their
 pitch contours were spoiled, and agreement fell to 61 % (both seeds; 65 %
@@ -345,54 +412,81 @@ model's alignment broke down in one run of three without the penalty and in
 two of three with it: consonants grew long and vowels were clipped, which
 left most rhymes too short to label. Its synthetic consonants are all the
 same noise burst, so real speech gives an aligner far more to go on, but the
-lesson holds:
+lesson holds: run discovery only with a converged B, whose validation
+`prior` loss has flattened and whose samples sound right.
 
-* run discovery only with a converged B: the validation `prior` loss has
-  flattened and the samples sound right;
-* treat consistency as necessary, not sufficient, because misplaced rhyme
-  spans can give consistent but wrong labels.
+### Check on real speech
 
-**Check on real speech.** The check used a slice of Rasa Manipuri:
+* data: two of the 25 Rasa Manipuri training shards, 1,820 utterances
+  (3.7 hours; 951 male, 869 female), 39 validation and 856 test utterances
+  (male);
+* models: tiny versions (`configs/debug_tiny.yaml`, 0.7 to 0.8 M
+  parameters) on a CPU. B trained for 4,000 steps; C and D started from it
+  and trained 3,000 more. The real models are about 30 times larger and train
+  for 100,000 to 150,000 steps, so these numbers are a floor.
 
-* data: two of the 25 training shards, which is 1,820 utterances or 3.7 hours,
-  951 male and 869 female; the validation split held 39 utterances;
-* model: the tiny B (`configs/debug_tiny.yaml`, 0.7 M parameters), trained for
-  4,000 steps on a CPU. The real B has about 30 times as many parameters and
-  trains for 150,000 steps, so these numbers are a floor.
+**Pauses and gaps** (B without the voicing guide):
 
-* **Pauses.** 98 % of the silences inside sentences were aligned to a space
-  or a punctuation mark, and 99.2 % of all silent frames were aligned to a
-  space, a punctuation mark or a sentence edge. The pause rule holds on real
-  audio: none of 600 utterances checked had more silences inside it than places
-  where a silence is allowed. Spaces were split as follows: 52 % none, 35 %
-  short, 13 % long. A space with no pause took a median of 32 ms.
-* **Gaps on unseen sentences.** Class accuracy was 0.59 and pause F1 was 0.49.
-  A baseline that pauses only at punctuation scored 0.58 and 0.10. Many long
-  pauses fall at plain spaces (65 of the 75 long gaps), which is what the
-  break predictor has to learn from the words.
-* **Consonant–vowel boundary.** The aligner moves the start of each vowel into
-  the syllable onset. For voiceless stop onsets (K, T, P), voicing over the
-  first, middle and last thirds of the onset was 0.33, 0.78 and 0.90. Onsets
-  averaged 107 ms and vowels 60 ms, about the same as at step 500
-  (100 and 58 ms). This hurts tone analysis, not synthesis: the decoder sees the
-  same split at training and inference time.
-* **Tones.** Discovery found a level and a falling class (86 % and 14 %).
-  Their labels were no more consistent across repeated words than shuffled
-  labels: 0.846 against 0.863. The same held when contours were taken over
-  the whole syllable, which avoids the boundary problem above: 0.859 against
-  0.869. The continuous pitch features carry more:
-  * with vowel, coda and position in the word held fixed, the same syllable of
-    the same word predicts its height and slope (split-half r 0.44 and 0.43;
-    shuffled about 0);
-  * with the onset consonant and the position in the sentence also held fixed,
-    height r is 0.17 and relative height 0.25, and slope drops to 0.08.
-    Those controls nearly identify the syllable, so these values are lower
-    bounds.
+* 98 % of the silences inside sentences were aligned to a space or a
+  punctuation mark. No utterance among 600 checked had more silences inside
+  it than places where a silence is allowed;
+* spaces were split 52 % none, 35 % short, 13 % long;
+* on unseen sentences, gap-class accuracy was 0.59 and pause F1 0.49, against
+  0.58 and 0.10 for pausing only at punctuation: 65 of the 75 long gaps fell
+  at plain spaces.
 
-  So the words carry some pitch of their own, but it does not split into
-  two clean classes. On this evidence the decision rule above says to train E
-  without the tone head. The prosody flow still learns pitch per word from
-  context. Repeat discovery with the full B before deciding.
+**The first attempt failed.** Without the voicing guide (section 3.2), onsets
+held the start of each vowel, and only 52 % of syllables were voiced enough
+for a contour. The single-syllable mixture found a level and a falling class
+(86 % and 14 %), but their labels were no more consistent across repeated
+words than shuffled labels (0.846 against 0.863). Contours over the whole
+syllable gave the same (0.859 against 0.869).
+
+**What worked.** Classes found among words instead of single syllables
+reproduce across halves of the corpus. The voicing guide (section 3.2) then
+gives more syllables, more words and a stronger signal:
+
+| word-level classes, groups heard 5+ times | without voicing guide | with it |
+|---|---|---|
+| syllables voiced enough for a contour | 52 % | 81 % |
+| groups | 640 | 999 |
+| ICC of height (between-word share) | 0.19 | 0.26 |
+| best split-half kappa (shuffled ≈ 0) | 0.45 | 0.48 |
+| the same, word-initial (root) syllables only | | 0.43 (553 groups) |
+| the same, train + validation only | | 0.45 (621 groups) |
+
+Two checks rule out the obvious alternatives:
+
+* **Root against suffix.** The split holds among word-initial syllables alone,
+  so it is not just stressed roots against suffixes like ꯒꯤ, ꯅ and ꯗ. Among
+  roots, the minority class (24 %) is higher and falls slightly, which fits
+  the usual description of a marked falling tone.
+* **One class or two.** Over all syllables the classes differ mainly in
+  height, so they are named HIGH (39 %; contour +1.2, +1.3, +1.1, +0.6
+  semitones) and LOW (61 %; −0.1, −0.4, −0.7, −1.0). On this slice the
+  distribution of word slopes has one peak skewed towards falls, so the
+  classes are a reproducible cut through a continuum. More data and the full
+  B may separate them more cleanly.
+
+**Do the models say each word's pitch?** C and D were trained with the labels
+from train + validation only. The measure is test sentences, with durations
+from the recording, comparing each syllable's predicted rhyme contour with the
+recorded one:
+
+| on unseen test sentences | C (no tone head) | D (tone head) | recording |
+|---|---|---|---|
+| syllable height, correlation with the recording | 0.60 | 0.59 | |
+| syllable slope, correlation with the recording | 0.31 | 0.28 | |
+| mean height per (word, syllable) seen 3+ times, correlation (540 groups) | 0.78 | 0.77 | |
+| HIGH vs LOW separated by the pitch height (AUC) | 0.636 | 0.686 | 0.663 |
+| tone head picks the word's class from the text | | 93 % | |
+
+Both models carry word-level pitch into new sentences. The tone head makes
+the contrast as clear as the speaker's (AUC 0.686 against the recording's
+0.663) and gives control: forcing every syllable of 60 test sentences to
+HIGH instead of LOW raises the predicted pitch by 0.5 semitones on average.
+The class means differ by about 1.3 semitones, so the tiny model has learned
+part of the effect.
 
 ## 6. Pipeline
 
@@ -467,13 +561,11 @@ so more steps may be needed.
 
 * **Pseudo-tones are a hypothesis.** The checks in section 5 decide whether
   they behave like lexical tone. Native-speaker review of `tone_lexicon.tsv`
-  matters more than any score. On a 3.7-hour Rasa slice they did not
-  (section 5).
-* **Onsets take the start of the vowel.** Aligning one token per onset and
-  one per vowel lets the vowel's start slide into the onset (section 5).
-  Synthesis is unaffected, but rhyme pitch contours start late. Taking
-  contours over the voiced part of the whole syllable is the fallback if the
-  full B shows the same pattern.
+  matters more than any score. On a 3.7-hour Rasa slice, single syllables
+  showed no lexical classes, but words did (split-half kappa 0.45 to 0.48).
+  The classes split by height more than by slope, so whether they are the
+  level and falling tones of the grammars is for native speakers and the
+  full corpus to settle (section 5).
 * **Pronunciation choices need native review.** A consonant letter without a
   vowel sign is read with the inherent vowel. That is correct for native
   words, but loanwords and names may drop it: ꯃꯅꯤꯄꯨꯔ is parsed

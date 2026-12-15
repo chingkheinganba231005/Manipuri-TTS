@@ -23,8 +23,11 @@ average out, and what the word keeps from one sentence to the next remains.
   4. Every occurrence of a classified (word, syllable) gets its class as the
      tone label, so the tone head learns a property of the word.
 
-Classes are ordered by mean slope, flattest first: with K = 2, label 0 is LEVEL
-and label 1 FALL, as Manipuri's two tones are usually described.
+Classes are named after what separates them. With K = 2: if their mean slopes
+differ more than their mean heights (each relative to its spread over words),
+label 0 is LEVEL and label 1 FALL, as Manipuri's two tones are usually
+described; otherwise label 0 is HIGH and label 1 LOW. Other K: T0, T1, ... in
+order of slope, flattest first.
 """
 
 from __future__ import annotations
@@ -183,22 +186,29 @@ def discover_lexical(feats: np.ndarray, fit_sel: np.ndarray, keys: Sequence, fac
     M = np.stack([shrunk_mean(resid[groups[k]][:, cols], lam[cols]) for k in keep])
     model, mean, std = fit_classes(M, best["k"], best["method"], seed)
     comp = model.predict((M - mean) / std)
-    slope_of = np.array([shrunk_mean(resid[groups[k]][:, 1:2], lam[1:2])[0] for k in keep])
-    order = np.argsort([-slope_of[comp == c].mean() if (comp == c).any() else 0.0 for c in range(best["k"])])
-    mapping = np.empty(best["k"], dtype=np.int64)
-    mapping[order] = np.arange(best["k"])            # component -> label, flattest/rising first
-    labels = mapping[comp]
     full_means = np.stack([shrunk_mean(resid[groups[k]], lam) for k in keep])
+    k = best["k"]
+    cm = np.stack([full_means[comp == c].mean(0) if (comp == c).any() else np.zeros(full_means.shape[1])
+                   for c in range(k)])
+    spread = full_means.std(0) + 1e-9
+    axis = "slope"
+    if k == 2 and abs(cm[0, 0] - cm[1, 0]) / spread[0] > abs(cm[0, 1] - cm[1, 1]) / spread[1]:
+        axis = "height"
+    order = np.argsort(-cm[:, FEATURE_NAMES.index(axis)])   # flattest (or highest) first
+    mapping = np.empty(k, dtype=np.int64)
+    mapping[order] = np.arange(k)                     # component -> label
+    labels = mapping[comp]
+    names = (["LEVEL", "FALL"] if axis == "slope" else ["HIGH", "LOW"]) if k == 2 else [f"T{i}" for i in range(k)]
     classes = []
-    for c in range(best["k"]):
+    for c in range(k):
         s = labels == c
-        classes.append({"label": c, "n_keys": int(s.sum()),
+        classes.append({"label": c, "name": names[c], "n_keys": int(s.sum()),
                         "n_tokens": int(sum(len(groups[k]) for k, m in zip(keep, s) if m)),
                         "mean_features": {n: float(full_means[s, j].mean()) if s.any() else 0.0
                                           for j, n in enumerate(FEATURE_NAMES)}})
     return {"key_labels": dict(zip(keep, labels.tolist())), "key_counts": {k: len(groups[k]) for k in keep},
             "key_means": dict(zip(keep, full_means.tolist())),
-            "chosen": best, "candidates": candidates, "classes": classes,
+            "chosen": best, "candidates": candidates, "classes": classes, "names": names, "axis": axis,
             "context_r2": dict(zip(FEATURE_NAMES, np.round(r2, 4).tolist())),
             "icc": dict(zip(FEATURE_NAMES, np.round(icc, 4).tolist())),
             "n_fit": int(len(idx)), "n_keys": len(groups), "min_count": int(min_count)}

@@ -254,6 +254,8 @@ class MeiteiLonTTS:
                 tok_k = np.flatnonzero(ts.syl_idx == k)
                 ms = float(dur[tok_k].sum()) * ms_per_frame
                 tone = "-" if tones is None else str(int(tones[0, k]))
+                if tones is not None and int(tones[0, k]) < len(self.meta.get("tone_names", [])):
+                    tone = self.meta["tone_names"][int(tones[0, k])]
                 w = int(ts.word_idx[tok_k[0]]) if len(tok_k) else -1
                 gap = ""
                 if w >= 0 and int(tok_k[-1]) == int(np.flatnonzero(ts.word_idx == w)[-1]) and gap_token[w] >= 0:

@@ -12,14 +12,18 @@ about 51 hours of studio recordings, neutral and emotional styles).
   codas, Apun Iyek clusters, off-glides and Lum Iyek. Text normalization covers numbers and
   punctuation. One token per sound, with factorized role features.
 * **Learned alignment.** Monotonic Alignment Search plus a duration predictor, so no external
-  aligner or lexicon is needed.
+  aligner or lexicon is needed. Two phonetic guides keep it honest: pauses go to spaces and
+  punctuation, and vowels start where voicing starts (the parser knows which tokens are voiceless
+  consonants and which are vowels).
 * **Phrasing.** Every space is written the same, but speakers join some words into one quick block
   and pause between others. The model gives every space and punctuation mark a gap class (joined,
   short pause, long pause), learned from the pauses in the recordings without labels, and conditions
   timing, pitch and the decoder on the resulting spoken phrases. Gaps can be forced word by word.
 * **Syllable prosody.** Each syllable's rhyme pitch contour is predicted explicitly, by regression or
-  by a flow-matching model. Optional pseudo-tones are discovered from the recordings and checked for
-  lexical consistency.
+  by a flow-matching model. Tone classes are discovered from the recordings at the level of words:
+  each word's syllables are classified from their pitch averaged over every occurrence, and the
+  classes are kept only if they reproduce across independent halves of the corpus. A tone head
+  learns them from the text, and they can be forced syllable by syllable.
 * **Flow-matching mel decoder.** ConvNeXt blocks with attention, conditioned on the pitch contour.
 * **Vocoder.** [BigVGAN-v2](https://github.com/NVIDIA/BigVGAN) (24 kHz, 100 bands), optionally
   fine-tuned on Rasa.
@@ -30,7 +34,10 @@ What changed from the v2 prototype is in [docs/REVIEW_v2.md](docs/REVIEW_v2.md).
 ## Status
 
 Every stage runs end to end and is tested on a small synthetic corpus with the Rasa layout
-(`tests/fake_rasa.py`). The models have not been trained on Rasa yet.
+(`tests/fake_rasa.py`). Tiny versions of B, C and D have been trained on a 3.7-hour slice of Rasa
+Manipuri on a CPU as a check: pauses, alignment and word-level tone classes behave on real speech
+(results in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 5). The full-size models train on
+Colab.
 
 ## Quick start
 
@@ -49,10 +56,10 @@ python -m meiteilon.data.prepare_rasa --out data/rasa_mni
 # 2. baseline B (syllable parser, no explicit prosody), also the aligner for step 3
 python -m meiteilon.train --config configs/B_parser.yaml
 
-# 3. pseudo-tone discovery: read runs/tones/tone_report.md before using the labels
+# 3. tone discovery: read runs/tones/tone_report.md before using the labels
 python -m meiteilon.tone.discover --ckpt runs/B_parser/last.pt --data_dir data/rasa_mni --out runs/tones
 
-# 4. full model E (prosody flow + pseudo-tones), starting from B
+# 4. full model E (prosody flow + tone classes), starting from B
 python -m meiteilon.train --config configs/E_full.yaml
 #    without tones:  --set model.n_tones=0 train.tone_labels=null
 
@@ -73,7 +80,7 @@ from meiteilon.synthesize import MeiteiLonTTS
 
 tts = MeiteiLonTTS("runs/E_full/best.pt")
 wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", speaker="M")   # style=...: one of tts.styles
-print(tts.explain("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫"))   # parse, pseudo-tones, durations and the gap after each word
+print(tts.explain("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫"))   # parse, tone classes, durations and the gap after each word
 wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", breaks={0: "long"})   # force a long pause after word 0
 ```
 
@@ -96,7 +103,7 @@ meiteilon/
   frontend/     normalizer, numbers, syllable parser, tokenizer
   data/         Rasa preparation, dataset and batching
   model/        encoder, alignment, phrasing, syllable prosody, flow-matching decoder
-  tone/         pseudo-tone features and discovery
+  tone/         pitch features and tone discovery
   train.py  synthesize.py  evaluate.py  vocoder.py  config.py  audio.py  utils.py
 configs/        B_parser (baseline), A/B_nophrase/C/D ablations, E_full, debug_tiny
 scripts/        text audit, vocoder fine-tuning, export, listening test

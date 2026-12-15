@@ -433,7 +433,7 @@ def main() -> None:
         mean, std = feats[tr].mean(0), feats[tr].std(0) + 1e-8
         logreg = LogisticRegression(max_iter=1000).fit((feats[tr] - mean) / std, labels[tr])
         clf = ToneClassifier(logreg, mean, std, np.arange(k), 0.0, args.n_points, args.min_voiced,
-                             args.min_frames, label_names(k), FEATURE_NAMES)
+                             args.min_frames, lexical["names"], FEATURE_NAMES)
         args.k = k
     else:
         clf = ToneClassifier(gmm, mean, std, mapping, args.min_posterior, args.n_points, args.min_voiced,
