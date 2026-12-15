@@ -19,12 +19,15 @@ corrected after training:
 With --tune (needs the [asr] extra and the vocoder) the decoder's sampling is
 chosen too: validation sentences are synthesized at every temperature (and,
 for a model trained with condition dropout, every guidance strength) of a
-small grid, transcribed by the Manipuri speech recognizer, and the setting
-with the lowest character error rate is kept; among settings within
---tolerance of it, the one with the most noise and the least guidance (the
-most natural detail). A low temperature makes an undertrained decoder far
-more intelligible, a well-trained one much less so, which is why the choice
-is made per checkpoint. For a model trained with quality classes
+small grid, transcribed by the Manipuri speech recognizer and scored by
+UTMOS, and the setting with the lowest character error rate is kept, unless
+another within --tolerance of its CER sounds measurably more natural (UTMOS
+higher by --utmos_margin or more); then the most natural of those. Noise is
+not assumed to sound better: on the small CPU model it did not (benchmark
+UTMOS 2.67 at temperature 0.3 and at 0.667) while it cost intelligibility
+(CER 0.117 against 0.134). A low temperature makes an undertrained decoder
+far more intelligible, a well-trained one much less so, which is why the
+choice is made per checkpoint. For a model trained with quality classes
 (model.quality_bins) the same sentences are then spoken as "unknown" and as
 the top two classes, and the class with the highest UTMOS whose CER stays
 within --tolerance of "unknown" is kept.
@@ -172,11 +175,15 @@ def tuned_sampling(meta: dict) -> dict:
     return out
 
 
-def pick_setting(scores: list[dict], tolerance: float) -> dict:
-    """Lowest CER; within tolerance of it, the highest temperature, then the lowest guidance."""
-    best = min(r["cer"] for r in scores)
-    near = [r for r in scores if r["cer"] <= best + tolerance]
-    return max(near, key=lambda r: (r["temperature"], -r["guidance"]))
+def pick_setting(scores: list[dict], tolerance: float, utmos_margin: float = 0.05) -> dict:
+    """Lowest CER, unless a setting within `tolerance` of it has a UTMOS at least `utmos_margin` higher:
+    then the most natural of those. Without UTMOS scores, the lowest CER (ties: least guidance)."""
+    best = min(scores, key=lambda r: (r["cer"], r["guidance"], r["temperature"]))
+    if best.get("utmos") is None:
+        return best
+    better = [r for r in scores if r["cer"] <= best["cer"] + tolerance
+              and r.get("utmos") is not None and r["utmos"] >= best["utmos"] + utmos_margin]
+    return max(better, key=lambda r: (r["utmos"], -r["cer"])) if better else best
 
 
 def pick_quality(scores: list[dict], tolerance: float) -> dict:
@@ -211,20 +218,24 @@ def tune_quality(ckpt: Path, rows: list[dict], classes, temperature: float, guid
 
 
 def tune(ckpt: Path, rows: list[dict], temperatures, guidances, device, asr_source=None) -> list[dict]:
-    """CER and WER of these validation sentences at every sampling setting (timing calibrated)."""
+    """CER, WER and UTMOS of these validation sentences at every sampling setting (timing calibrated)."""
     from .asr import ASR_REPO, ManipuriASR, error_counts, pooled
+    from .mos import UTMOS, to16k
     from .synthesize import MeiteiLonTTS
     tts = MeiteiLonTTS(ckpt, device=str(device))
     asr = ManipuriASR(asr_source or ASR_REPO)
+    utmos = UTMOS(device=str(device))
     scores = []
     for t in temperatures:
         for w in guidances:
-            counts = []
+            counts, mos = [], []
             for r in rows:
                 wav, sr = tts(r["text"], speaker=r["speaker"], style=r["style"], temperature=t, guidance=w, seed=1234)
                 counts.append(error_counts(r["text"], asr.transcribe(wav, sr)))
-            res = {"temperature": t, "guidance": w, **pooled(counts)}
-            print(f"[tune] temperature {t} guidance {w}: CER {res['cer']:.4f} WER {res['wer']:.4f}", flush=True)
+                mos.append(utmos(to16k(wav, sr)))
+            res = {"temperature": t, "guidance": w, **pooled(counts), "utmos": float(np.mean(mos))}
+            print(f"[tune] temperature {t} guidance {w}: CER {res['cer']:.4f} WER {res['wer']:.4f} "
+                  f"UTMOS {res['utmos']:.3f}", flush=True)
             scores.append(res)
     return scores
 
@@ -250,7 +261,10 @@ def main() -> None:
     ap.add_argument("--temperatures", type=float, nargs="+", default=[0.3, 0.5, 0.667, 0.8])
     ap.add_argument("--guidances", type=float, nargs="+", default=[0.0, 0.7, 1.5],
                     help="tried only for models trained with model.cfm_cond_drop > 0")
-    ap.add_argument("--tolerance", type=float, default=0.01, help="CER margin within which more natural settings win")
+    ap.add_argument("--tolerance", type=float, default=0.01,
+                    help="CER margin within which a measurably more natural setting (or quality class) wins")
+    ap.add_argument("--utmos_margin", type=float, default=0.05,
+                    help="how much higher a setting's UTMOS must be to beat the lowest CER")
     ap.add_argument("--asr", default=None, help="speech recognizer (default: meiteilon.asr.ASR_REPO)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default=None)
@@ -276,12 +290,13 @@ def main() -> None:
         rows = [ds.rows[int(i)] for i in np.random.default_rng(args.seed + 1).permutation(len(ds))[: args.tune_utts]]
         guidances = args.guidances if cfg.model.cfm_cond_drop > 0 else [0.0]
         scores = tune(out, rows, args.temperatures, guidances, device, args.asr)
-        best = pick_setting(scores, args.tolerance)
+        best = pick_setting(scores, args.tolerance, args.utmos_margin)
         calib.update({"temperature": best["temperature"], "guidance": best["guidance"],
-                      "tune": {"n_utts": len(rows), "tolerance": args.tolerance, "scores": scores}})
+                      "tune": {"n_utts": len(rows), "tolerance": args.tolerance,
+                               "utmos_margin": args.utmos_margin, "scores": scores}})
         save_calibration(out, out, calib)
         print(f"[calibrate] sampling: temperature {best['temperature']}, guidance {best['guidance']} "
-              f"(CER {best['cer']:.4f})")
+              f"(CER {best['cer']:.4f}, UTMOS {best['utmos']:.3f})")
         n_q = cfg.model.quality_bins
         if n_q > 0:
             classes = sorted({0, max(1, n_q - 1), n_q})

@@ -53,7 +53,8 @@ model's row is added after its GPU run.
 | AI4Bharat Indic-TTS FastPitch | 0.124 | 0.307 | 2.38 | 3.08 | 0.359 | 324 |
 | AI4Bharat Indic Parler-TTS | 0.181 | 0.434 | 2.87 | 3.21 | 0.306 | 344 |
 | MeiteiLon demo, step 10k (temperature 0.3, guidance 1.5) | 0.163 | 0.482 | 2.56 | 3.13 | 0.584 | 269 |
-| MeiteiLon demo, step 16k (tuned: temperature 0.667, guidance 1.5) | 0.134 | 0.417 | 2.67 | 3.12 | 0.591 | 271 |
+| MeiteiLon demo, step 16k (temperature 0.3, guidance 1.5) | 0.117 | 0.405 | 2.67 | 3.14 | 0.594 | 267 |
+| MeiteiLon demo, step 16k, temperature 0.667 (the earlier tuning rule's choice) | 0.134 | 0.417 | 2.67 | 3.12 | 0.591 | 271 |
 | k2-fsa OmniVoice | running | | | | | |
 
 ## Reproduce

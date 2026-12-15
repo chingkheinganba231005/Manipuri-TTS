@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # label in a table's first column (most specific first) -> system in results.json
 SYSTEMS = [
+    ("temperature 0.667", "meiteilon_demo_16k_t0667"),
     ("through our vocoder", "vocoder_resynthesis"),
     ("through BigVGAN", "vocoder_resynthesis"),
     ("recordings", "recordings"),

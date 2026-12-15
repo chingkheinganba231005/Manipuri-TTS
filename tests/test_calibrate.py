@@ -42,12 +42,17 @@ def test_fit_calibration_and_synthesis_kwargs():
     assert synthesis_calibration({}) == {}
 
 
-def test_pick_setting_prefers_natural_within_tolerance():
+def test_pick_setting_keeps_lowest_cer_unless_measurably_more_natural():
     from meiteilon.calibrate import pick_setting, tuned_sampling
-    scores = [{"temperature": 0.3, "guidance": 0.7, "cer": 0.200}, {"temperature": 0.667, "guidance": 0.7, "cer": 0.205},
-              {"temperature": 0.667, "guidance": 1.5, "cer": 0.203}, {"temperature": 0.8, "guidance": 0.0, "cer": 0.300}]
-    assert pick_setting(scores, 0.01) == scores[1]            # more noise, less guidance, CER within 0.01
+    scores = [{"temperature": 0.3, "guidance": 1.5, "cer": 0.200, "utmos": 2.60},
+              {"temperature": 0.667, "guidance": 1.5, "cer": 0.205, "utmos": 2.62},
+              {"temperature": 0.667, "guidance": 0.7, "cer": 0.208, "utmos": 2.70},
+              {"temperature": 0.8, "guidance": 0.0, "cer": 0.300, "utmos": 3.00}]
+    assert pick_setting(scores, 0.01) == scores[2]            # UTMOS +0.10 within the CER tolerance
+    assert pick_setting(scores, 0.01, utmos_margin=0.2) == scores[0]   # no setting is enough more natural
     assert pick_setting(scores, 0.0) == scores[0]
+    no_mos = [{k: v for k, v in r.items() if k != "utmos"} for r in scores]
+    assert pick_setting(no_mos, 0.01) == no_mos[0]            # without UTMOS: the lowest CER
     assert tuned_sampling({"calibration": {"dur_scale": 1.1, "temperature": 0.5, "guidance": 0.7}}) == \
         {"temperature": 0.5, "guidance": 0.7}
     assert tuned_sampling({"calibration": {"dur_scale": 1.1}}) == {} and tuned_sampling({}) == {}

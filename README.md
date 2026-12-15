@@ -112,29 +112,34 @@ speaker, from every style, each 4 to 20 words long. The same code scores every s
 | recordings through our vocoder | 0.050 | 0.249 | 3.80 | 3.25 | 0.994 | 24 |
 | AI4Bharat Indic-TTS FastPitch (Bengali script) | 0.124 | 0.307 | 2.38 | 3.08 | 0.359 | 324 |
 | AI4Bharat Indic Parler-TTS | 0.181 | 0.434 | 2.87 | 3.21 | 0.306 | 344 |
-| MeiteiLon, CPU demo model (4.8 M), step 10k of 150k | 0.163 | 0.482 | 2.56 | 3.13 | 0.584 | **269** |
-| **MeiteiLon, CPU demo model (4.8 M), step 16k of 150k** | 0.134 | 0.417 | 2.67 | 3.12 | **0.591** | 271 |
+| MeiteiLon, CPU demo model (4.8 M), step 10k of 150k | 0.163 | 0.482 | 2.56 | 3.13 | 0.584 | 269 |
+| **MeiteiLon, CPU demo model (4.8 M), step 16k of 150k** | **0.117** | 0.405 | 2.67 | 3.14 | **0.594** | **267** |
+| MeiteiLon, same, step 16k, temperature 0.667 | 0.134 | 0.417 | 2.67 | 3.12 | 0.591 | 271 |
 | k2-fsa OmniVoice (zero-shot, 2026) | running | | | | | |
 
-MeiteiLon's sampling settings: step 10k at temperature 0.3 and guidance 1.5; step 16k at the
-settings `calibrate --tune` chose for it (temperature 0.667, guidance 1.5).
+MeiteiLon samples with temperature 0.3 and guidance 1.5 unless the row says otherwise. The last
+MeiteiLon row is the setting an earlier rule of `calibrate --tune` chose. It is as natural (UTMOS
+2.67) but less intelligible, so the tuner now keeps the lowest error rate unless another setting
+measurably sounds better ([docs](docs/ARCHITECTURE.md), section 3.8).
 
 What this says today:
 
-* **Tone and intonation: MeiteiLon is already the best, by a wide margin.**
+* **Intelligibility: MeiteiLon now has the lowest character error rate of all the systems.**
+  * CER 0.117, against 0.124 for FastPitch and 0.181 for Parler-TTS, after only 16,000 of the
+    planned 150,000 steps.
+  * Female voice: CER 0.105, against 0.152 (FastPitch) and 0.159 (Parler-TTS).
+  * Male voice: 0.130, between FastPitch (0.093) and Parler-TTS (0.205).
+  * Word errors (WER 0.405) are still above FastPitch's (0.307) and below Parler-TTS's (0.434).
+  * Between steps 10k and 16k the CER fell from 0.163 to 0.117, and it is still improving (next
+    table).
+* **Tone and intonation: MeiteiLon is the best, by a wide margin.**
   * Its pitch contours correlate 0.59 with the real speaker's on the same sentence, against 0.36 and
     0.31 for the other systems.
-  * They are 53 to 73 cents closer.
+  * They are 57 to 77 cents closer.
   * This is the job of the tone lexicon and the syllable prosody model.
-* **Intelligibility:**
-  * The small demo model has had 16,000 of the planned 150,000 steps. It already beats Parler-TTS
-    clearly: CER 0.134 against 0.181.
-  * It is close behind FastPitch (0.124), and ahead of it on the female voice (CER 0.118 against
-    0.152); on the male voice FastPitch is still ahead (0.093 against 0.152).
-  * Between steps 10k and 16k its CER fell from 0.163 to 0.134, and it is still improving (next
-    table).
 * **Naturalness (UTMOS):**
   * MeiteiLon is above FastPitch (2.67 against 2.38) and below Parler-TTS (2.87).
+  * On the female voice it is close to Parler-TTS (2.89 against 3.03).
   * OmniVoice scores about 4.2 on its first sentences, above the recordings themselves. That is the
     target for the full model and the quality classes.
 * **The vocoder is transparent:** CER 0.050 against 0.049, UTMOS 3.80 against 3.81, pitch
@@ -149,13 +154,13 @@ rest on the full model, benchmarked the same way.
 
 Every 5,000 steps, a Manipuri speech recognizer transcribes 24 synthesized validation sentences:
 
-| step | 5,000 | 10,000 | 15,000 |
-|---|---|---|---|
-| CER | 0.461 | 0.233 | **0.156** |
-| WER | 0.846 | 0.592 | 0.429 |
+| step | 5,000 | 10,000 | 15,000 | 20,000 |
+|---|---|---|---|---|
+| CER | 0.461 | 0.233 | 0.156 | **0.130** |
+| WER | 0.846 | 0.592 | 0.429 | 0.388 |
 
 For comparison, the recordings themselves score CER 0.044 and WER 0.194 (60 test sentences). The
-character error rate fell from 0.46 to 0.16 in 10,000 steps and is still falling. The final run
+character error rate fell from 0.46 to 0.13 in 15,000 steps and is still falling. The final run
 logs the same numbers and keeps the best weights in `best_asr.pt`.
 
 ## How it is validated
@@ -244,7 +249,7 @@ wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", breaks={0: "
 | `python -m meiteilon.data.prepare_rasa` | downloads and prepares Rasa Manipuri: 24 kHz audio, BigVGAN mels, Praat F0, manifests, validation split, statistics |
 | `python -m meiteilon.data.quality` | scores every recording with UTMOS, for the quality classes (resumable; `--max N` scores a fixed random sample, for a CPU) |
 | `python -m meiteilon.train` | training, with ASR checks and `best_asr.pt` |
-| `python -m meiteilon.calibrate` | calibrates a trained checkpoint on validation recordings: syllable-duration scale and pause rates; with `--tune`, also the decoder temperature, guidance and quality class with the lowest ASR error (docs, section 3.8) |
+| `python -m meiteilon.calibrate` | calibrates a trained checkpoint on validation recordings: syllable-duration scale and pause rates; with `--tune`, also the decoder temperature, guidance and quality class: the lowest ASR error, unless UTMOS shows a clearly more natural option (docs, section 3.8) |
 | `python -m meiteilon.synthesize` | text to speech: `--speaker`, `--style`, `--quality`, forced gaps and tones |
 | `python -m meiteilon.benchmark` | synthesizes and scores the benchmark sentences (CER, WER, UTMOS, DNSMOS, pitch match, speaking rate) and prints the comparison table |
 | `python -m meiteilon.evaluate` | objective metrics on the test split: F0, voicing, mel distortion, contour error, tone accuracy (with `--tone_model assets/tone_model.pkl`), pauses between words, intelligibility (with `--asr`) |
@@ -286,6 +291,9 @@ All of this was measured on the real corpus. The details and numbers are in
   * Classifier-free guidance cuts them further: from 0.202 to 0.146 at w = 1.5.
   * Stronger guidance (w = 3) keeps the CER but makes the speech sound worse (UTMOS 2.56 down to
     2.32), so tuning stops at 1.5.
+  * More sampling noise did not sound more natural either. At step 16k, temperature 0.667 instead
+    of 0.3 left UTMOS at 2.67 but raised the benchmark CER from 0.117 to 0.134. So the tuner keeps
+    the lowest error rate unless UTMOS shows a real gain.
 * **Recording quality varies within the corpus** (section 3.5).
   * The UTMOS of training clips has a standard deviation of 0.27, even within one speaker and style.
   * The quality classes are built on this.

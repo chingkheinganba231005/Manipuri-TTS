@@ -465,8 +465,19 @@ learned to remove it, so the temperature (and, for a model trained with
 condition dropout, the guidance strength) is chosen per checkpoint: `--tune`
 synthesizes 40 validation sentences at each setting of a small grid
 (temperature 0.3, 0.5, 0.667, 0.8; guidance 0, 0.7, 1.5), scores them with
-the speech recognizer, and keeps the lowest CER, preferring among settings
-within 0.01 of it the one with the most noise and the least guidance.
+the speech recognizer and with UTMOS, and keeps the lowest CER. It gives that
+up only for a setting within 0.01 of the lowest CER whose UTMOS is at least
+0.05 higher (`--tolerance`, `--utmos_margin`).
+
+An earlier rule took, among settings within 0.01 of the lowest CER, the one
+with the most noise. Noise was meant to buy natural detail. The benchmark
+(section 7) showed it did not. At step 16k of the small model the tuning
+sentences gave CER 0.106 at temperature 0.3 and 0.111 at 0.667, so that rule
+took 0.667. On the 40 benchmark sentences the two settings sounded the same
+(UTMOS 2.67 for both, DNSMOS 3.14 against 3.12), but 0.667 cost
+intelligibility (CER 0.134 against 0.117). At step 10k, too, the lowest
+temperature had the lowest CER (0.146 against 0.153 on the tuning
+sentences). So naturalness is now measured, not assumed.
 
 `python -m meiteilon.calibrate --ckpt ... --data_dir ... [--tune]` writes all
 of it into the checkpoint (`meta["calibration"]`); synthesis and evaluation
@@ -848,17 +859,21 @@ The scores so far (`benchmark/results.json`):
 | AI4Bharat Indic-TTS FastPitch (Bengali script) | 0.124 | 0.307 | 2.38 | 3.08 | 0.359 | 324 |
 | AI4Bharat Indic Parler-TTS | 0.181 | 0.434 | 2.87 | 3.21 | 0.306 | 344 |
 | MeiteiLon, small CPU model (4.8 M parameters), step 10k | 0.163 | 0.482 | 2.56 | 3.13 | 0.584 | 269 |
-| MeiteiLon, small CPU model (4.8 M parameters), step 16k | 0.134 | 0.417 | 2.67 | 3.12 | 0.591 | 271 |
+| MeiteiLon, small CPU model (4.8 M parameters), step 16k | 0.117 | 0.405 | 2.67 | 3.14 | 0.594 | 267 |
+| the same, step 16k, temperature 0.667 | 0.134 | 0.417 | 2.67 | 3.12 | 0.591 | 271 |
 
-MeiteiLon's sampling: temperature 0.3 and guidance 1.5 at step 10k; at step
-16k the settings `calibrate --tune` chose (temperature 0.667, guidance 1.5).
+MeiteiLon samples with temperature 0.3 and guidance 1.5 unless the row says
+otherwise; temperature 0.667 is what the earlier tuning rule chose at step 16k
+(section 3.8).
 
 The resynthesis row validates the pitch match: the same melody through the
 vocoder scores 0.994. Even the small model, 10,000 to 16,000 steps into the
 final run's 150,000, has the closest melody of the systems tested, by a wide
-margin. It is between the two AI4Bharat systems on intelligibility and
-naturalness, and it gains quickly: from step 10k to 16k the CER fell from
-0.163 to 0.134 and UTMOS rose from 2.56 to 2.67.
+margin. At step 16k it also has the lowest character error rate of all the
+systems (0.117, against 0.124 for FastPitch), although its word error rate is
+still above FastPitch's (0.405 against 0.307). On naturalness it is between
+the two AI4Bharat systems. It gains quickly: from step 10k to 16k the CER fell
+from 0.163 to 0.117 and UTMOS rose from 2.56 to 2.67.
 
 Its errors are mostly confusions of similar sounds, typical of an undertrained
 model. By speaker:
@@ -869,12 +884,12 @@ model. By speaker:
 | FastPitch | 0.152 | 0.093 | 2.40 | 2.35 |
 | Parler-TTS | 0.159 | 0.205 | 3.03 | 2.72 |
 | MeiteiLon step 10k | 0.138 | 0.191 | 2.80 | 2.33 |
-| MeiteiLon step 16k | 0.118 | 0.152 | 2.80 | 2.54 |
+| MeiteiLon step 16k | 0.105 | 0.130 | 2.89 | 2.45 |
 
-On the female voice MeiteiLon is already the most intelligible system. The
-male voice lags; the training data are balanced (10,889 male against 11,594
-female utterances), and the male CER is the one falling faster (0.191 to
-0.152), so the gap should close with training.
+On the female voice MeiteiLon is the most intelligible system by far. The
+male voice lags FastPitch's; the training data are balanced (10,889 male
+against 11,594 female utterances), and the male CER is the one falling faster
+(0.191 to 0.130), so the gap should close with training.
 
 k2-fsa's OmniVoice (2026) is a zero-shot model for over 600 languages. Here it
 clones each Rasa speaker from one training recording of 7 to 8 seconds. On two long
