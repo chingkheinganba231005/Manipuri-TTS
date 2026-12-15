@@ -1,0 +1,23 @@
+# The aligner used to make the shipped tone lexicon (assets/tone_lexicon.json):
+# variant B (no prosody module) with an encoder large enough for good alignments
+# and a decoder kept small, since only the alignment is used. Trains on a CPU.
+#   python -m meiteilon.train --config configs/B_parser.yaml configs/aligner_cpu.yaml
+model:
+  d_model: 128
+  enc_layers: 4
+  enc_heads: 2
+  dur_filter: 128
+  cond_dim: 64
+  dec_dim: 96
+  dec_blocks: 2
+  dec_heads: 2
+train:
+  max_frames_per_batch: 6000
+  max_steps: 12000
+  warmup_steps: 300
+  lr: 1.0e-3
+  val_every: 1000
+  save_every: 2000
+  synth_every: 0
+  log_every: 250
+  num_workers: 2

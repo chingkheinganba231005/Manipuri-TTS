@@ -23,11 +23,14 @@ average out, and what the word keeps from one sentence to the next remains.
   4. Every occurrence of a classified (word, syllable) gets its class as the
      tone label, so the tone head learns a property of the word.
 
-Classes are named after what separates them. With K = 2: if their mean slopes
-differ more than their mean heights (each relative to its spread over words),
-label 0 is LEVEL and label 1 FALL, as Manipuri's two tones are usually
-described; otherwise label 0 is HIGH and label 1 LOW. Other K: T0, T1, ... in
-order of slope, flattest first.
+Naming. Manipuri has two lexical tones, a level and a falling one, and in the
+acoustic study of ManiTo (Devi and Das, ICON 2021) the falling tone starts much
+higher than the level tone and falls steeply, while the level tone is lower and
+declines gently. With K = 2 the class whose words start higher and fall more
+steeply (height minus slope, each relative to its spread over words) is named
+FALL, label 1, and the other LEVEL, label 0. `axis` reports which of the two
+separates the classes more. Other K: T0, T1, ... in order of slope, flattest
+first.
 """
 
 from __future__ import annotations
@@ -194,11 +197,15 @@ def discover_lexical(feats: np.ndarray, fit_sel: np.ndarray, keys: Sequence, fac
     axis = "slope"
     if k == 2 and abs(cm[0, 0] - cm[1, 0]) / spread[0] > abs(cm[0, 1] - cm[1, 1]) / spread[1]:
         axis = "height"
-    order = np.argsort(-cm[:, FEATURE_NAMES.index(axis)])   # flattest (or highest) first
+    if k == 2:   # LEVEL first: lower start and flatter (ManiTo)
+        h, s = FEATURE_NAMES.index("height"), FEATURE_NAMES.index("slope")
+        order = np.argsort(cm[:, h] / spread[h] - cm[:, s] / spread[s])
+    else:        # flattest first
+        order = np.argsort(-cm[:, FEATURE_NAMES.index("slope")])
     mapping = np.empty(k, dtype=np.int64)
     mapping[order] = np.arange(k)                     # component -> label
     labels = mapping[comp]
-    names = (["LEVEL", "FALL"] if axis == "slope" else ["HIGH", "LOW"]) if k == 2 else [f"T{i}" for i in range(k)]
+    names = ["LEVEL", "FALL"] if k == 2 else [f"T{i}" for i in range(k)]
     classes = []
     for c in range(k):
         s = labels == c

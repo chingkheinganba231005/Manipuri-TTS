@@ -1,7 +1,7 @@
 """End-to-end run on a tiny synthetic corpus with the Rasa layout:
 
-prepare -> train B -> resume -> discover tones -> warm-start E with tone labels
--> synthesize (no vocoder) -> export.
+prepare -> train B -> resume -> discover tones -> pretrain a text BERT -> warm-start
+E with tone labels and the frozen BERT -> synthesize (no vocoder) -> export.
 
 It checks that the stages fit together, not quality. Under a minute on a CPU;
 skip it with  pytest -m "not slow".
@@ -153,7 +153,7 @@ def test_tone_discovery(corpus: Path, tones: Path):
     train_ids = {json.loads(line)["id"] for line in (corpus / "train.jsonl").read_text(encoding="utf-8").splitlines()}
     assert train_ids <= set(labels["labels"])
     assert any(t >= 0 for seq in labels["labels"].values() for t in seq)
-    for name in ("tone_model.pkl", "tone_report.md", "tone_report.json", "tone_lexicon.tsv"):
+    for name in ("tone_model.pkl", "tone_report.md", "tone_report.json", "tone_lexicon.tsv", "tone_lexicon.json"):
         assert (tones / name).exists(), name
     pauses = json.loads((tones / "tone_report.json").read_text(encoding="utf-8"))["pauses"]
     assert pauses["spoken_phrases"] and pauses["spaces"] > 0 and 0 <= pauses["share"] <= 1
@@ -162,10 +162,26 @@ def test_tone_discovery(corpus: Path, tones: Path):
 
 
 @pytest.fixture(scope="module")
-def full(corpus: Path, baseline: Path, tones: Path, tmp_path_factory) -> Path:
+def bert(corpus: Path, tmp_path_factory) -> Path:
+    out = tmp_path_factory.mktemp("runs") / "bert"
+    old = sys.argv
+    sys.argv = ["text_pretrain", "--manifest", str(corpus / "train.jsonl"), "--exclude", str(corpus / "val.jsonl"),
+                str(corpus / "test.jsonl"), "--out", str(out), "--steps", "2", "--eval_every", "2", "--d", "32",
+                "--layers", "1", "--heads", "2", "--kernel", "3", "--batch_tokens", "600", "--warmup", "1",
+                "--min_words", "1", "--bf16", "0"]
+    try:
+        runpy.run_module("meiteilon.text_pretrain", run_name="__main__")
+    finally:
+        sys.argv = old
+    return out / "bert.pt"
+
+
+@pytest.fixture(scope="module")
+def full(corpus: Path, baseline: Path, tones: Path, bert: Path, tmp_path_factory) -> Path:
     out = tmp_path_factory.mktemp("runs") / "E"
     overrides = _train_overrides(corpus, out, steps=3) + [
-        f"train.init_from={baseline / 'last.pt'}", f"train.tone_labels={tones / 'tone_labels.json'}"]
+        f"train.init_from={baseline / 'last.pt'}", f"train.tone_labels={tones / 'tone_lexicon.json'}",
+        f"model.text_bert={bert}"]
     train(load_config([str(CONFIGS / "E_full.yaml"), str(CONFIGS / "debug_tiny.yaml")], overrides), device="cpu")
     return out
 
@@ -174,6 +190,19 @@ def test_full_model_trains_with_tones(full: Path):
     logged = _log(full, "train")
     assert logged and all(math.isfinite(r["total"]) for r in logged)
     assert {"prosody", "tone"} <= set(logged[-1])
+
+
+def test_full_model_carries_its_bert(full: Path, bert: Path, tmp_path: Path):
+    ck = load_checkpoint(full / "last.pt")
+    assert ck["config"]["model"]["text_bert_arch"]["d"] == 32 and ck["meta"]["text_bert"]["step"] == 2
+    assert any(k.startswith("encoder.bert.bert.") for k in ck["model"])
+    moved = tmp_path / "elsewhere.pt"
+    bert.rename(moved)                       # the TTS checkpoint rebuilds without the BERT file
+    try:
+        model, cfg, _ = load_model(full / "last.pt")
+        assert model.encoder.bert is not None
+    finally:
+        moved.rename(bert)
 
 
 def test_synthesize_and_export(full: Path, tmp_path: Path):

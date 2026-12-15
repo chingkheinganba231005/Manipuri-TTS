@@ -31,6 +31,8 @@ class ModelConfig:
     pause_penalty: float = 1.0         # alignment cost (nats per mel bin) of a pause frame off a space/punctuation; 0 = off
     voicing_penalty: float = 0.5       # alignment cost of a voiced frame on a voiceless obstruent (parser only); 0 = off
     vowel_voicing_penalty: float = 0.1  # alignment cost of an unvoiced frame on a vowel (parser only); 0 = off
+    text_bert: str | None = None       # MeiteiLon-BERT checkpoint (meiteilon.text_pretrain): frozen text features
+    text_bert_arch: dict | None = None  # filled from that checkpoint at train time; TTS checkpoints carry its weights
     cond_dim: int = 256
     dec_dim: int = 384
     dec_blocks: int = 10
@@ -51,7 +53,7 @@ class ModelConfig:
 class TrainConfig:
     data_dir: str = "data/rasa_mni"
     out_dir: str = "runs/exp"
-    tone_labels: str | None = None     # tone_labels.json from meiteilon.tone.discover
+    tone_labels: str | None = None     # tone lexicon (assets/tone_lexicon.json) or tone_labels.json from tone.discover
     init_from: str | None = None       # warm start (non-strict) from another checkpoint
     max_frames_per_batch: int = 32000
     max_steps: int = 300_000

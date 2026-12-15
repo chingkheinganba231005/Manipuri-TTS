@@ -73,6 +73,22 @@ def test_cohen_kappa():
 def test_classes_named_after_what_separates_them():
     feats, keys, factors, hidden = _table(True, axis=0)        # classes differ in height
     out = discover_lexical(feats, np.ones(len(keys), dtype=bool), keys, factors, ks=[2], min_count=4, reps=2)
-    assert out["names"] == ["HIGH", "LOW"] and out["axis"] == "height"
+    assert out["names"] == ["LEVEL", "FALL"] and out["axis"] == "height"
     lab = np.array([out["key_labels"][(f"w{w}", 0)] for w in range(len(hidden))])
-    assert (lab == hidden).mean() > 0.9                        # label 1 (LOW) is the lowered class
+    assert (lab == 1 - hidden).mean() > 0.9                    # the lowered class is LEVEL (ManiTo)
+
+
+def test_tone_lexicon_roundtrip(tmp_path):
+    from meiteilon.frontend.tokenizer import Tokenizer
+    from meiteilon.tone.lexicon import ToneLexicon, load_tone_labels
+
+    lex = ToneLexicon.from_keys({("ꯃꯤꯑꯣꯏ", 0): 1, ("ꯃꯤꯑꯣꯏ", 1): 0, ("ꯆꯠꯂꯤ", 1): 0},
+                                {"ꯃꯤꯑꯣꯏ": 2, "ꯆꯠꯂꯤ": 2}, ["LEVEL", "FALL"], 2, {"note": np.float32(0.5)})
+    assert lex.words == {"ꯃꯤꯑꯣꯏ": [1, 0], "ꯆꯠꯂꯤ": [-1, 0]}
+    lex.save(tmp_path / "lex.json")
+    back = load_tone_labels(str(tmp_path / "lex.json"))
+    assert isinstance(back, ToneLexicon) and back.words == lex.words and back.names == ["LEVEL", "FALL"]
+    ts = Tokenizer("parser")("ꯃꯤꯑꯣꯏ ꯑꯃ ꯆꯠꯂꯤ꯫")
+    assert back.labels_for(ts).tolist() == [1, 0, -1, -1, -1, 0]   # ꯑꯃ (2 syllables) is not in the lexicon
+    (tmp_path / "per_utt.json").write_text('{"k": 2, "labels": {"u1": [0, 1]}}')
+    assert load_tone_labels(str(tmp_path / "per_utt.json")) == {"u1": [0, 1]}

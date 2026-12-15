@@ -1,6 +1,6 @@
 """MeiteiLon TTS: the full acoustic model.
 
-    tokens (+ word position between punctuation) ──► Conformer encoder (+ speaker/style) ──► h, mu
+    tokens (+ word position between punctuation, + frozen MeiteiLon-BERT) ──► Conformer encoder (+ speaker/style) ──► h, mu
                                                 │
        break classes at spaces and punctuation: from the alignment (training) / predicted (inference)
                     ──► spoken phrases ──► phrase embeddings added to h (phrasing.py)
@@ -37,6 +37,7 @@ from .modules import ConformerBlock, FactorizedEmbedding, sequence_mask
 from .phrasing import (MAX_POS, BreakPredictor, PhraseEmbedding, boundary_mask, break_names, break_targets,
                        first_frame, pause_holders, phrase_positions, snap_to_breaks)
 from .prosody import SyllableProsody, mean_over_spans, render_contour, rhyme_spans, sample_contour, syllable_masks
+from .text_bert import FrozenBERTFeatures
 
 
 class TextEncoder(nn.Module):
@@ -50,12 +51,19 @@ class TextEncoder(nn.Module):
             self.punct_end = nn.Embedding(MAX_POS + 1, d)
             for emb in (self.punct_start, self.punct_end):
                 nn.init.normal_(emb.weight, std=d ** -0.5)
+        self.bert = None
+        if cfg.text_bert_arch:  # frozen MeiteiLon-BERT, added through a zero-initialized projection
+            if cfg.tokenizer != "parser":
+                raise ValueError("text_bert reads parser tokens; use tokenizer=parser")
+            self.bert = FrozenBERTFeatures(cfg.text_bert_arch, d, cfg.text_bert)
         self.blocks = nn.ModuleList([ConformerBlock(d, cfg.enc_heads, cfg.enc_kernel, dropout=cfg.dropout)
                                      for _ in range(cfg.enc_layers)])
         self.proj_mu = nn.Linear(d, cfg.n_mels)
 
     def forward(self, tok, x_mask, g):
         x = self.emb(tok)
+        if self.bert is not None:
+            x = x + self.bert(tok, x_mask)
         if self.punct_start is not None:
             ps, pe = phrase_positions(tok["word_idx"], tok["role"] == R_BREAK, x_mask)
             x = x + self.punct_start(ps) + self.punct_end(pe)

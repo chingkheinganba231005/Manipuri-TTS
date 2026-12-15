@@ -45,6 +45,7 @@ from .config import Config, load_config
 from .data.dataset import FrameBudgetSampler, TTSDataset, collate, to_device
 from .frontend.tokenizer import Tokenizer
 from .model.phrasing import first_frame
+from .tone.lexicon import load_tone_labels
 from .utils import (EMA, build_model, default_device, denormalize_mel, inference_state, load_checkpoint,
                     lr_factor, make_meta, rotate_checkpoints, save_checkpoint, seed_everything, warm_start)
 
@@ -62,14 +63,6 @@ def autocast(device: torch.device, precision: str):
     if device.type != "cuda" or precision == "fp32":
         return nullcontext()
     return torch.autocast("cuda", dtype=torch.bfloat16 if precision == "bf16" else torch.float16)
-
-
-def load_tone_labels(path: str | None) -> dict | None:
-    if not path:
-        return None
-    with open(path, encoding="utf-8") as fh:
-        data = json.load(fh)
-    return data.get("labels", data)
 
 
 def interrupt_on_sigterm():
@@ -276,8 +269,15 @@ def train(cfg: Config, device: str | None = None) -> Path:
     val_loader = DataLoader(val_set, batch_sampler=val_sampler, collate_fn=collate,
                             num_workers=min(2, tc.num_workers), pin_memory=pin)
 
+    if mc.text_bert and not mc.text_bert_arch:
+        bert_ck = torch.load(mc.text_bert, map_location="cpu", weights_only=False)
+        mc.text_bert_arch = dict(bert_ck["arch"])
+        meta["text_bert"] = {"file": Path(mc.text_bert).name, "step": bert_ck.get("step"),
+                             "eval": bert_ck.get("eval"), "corpus": bert_ck.get("corpus")}
+        print(f"[train] frozen text BERT from {mc.text_bert} (step {bert_ck.get('step')})")
     model = build_model(cfg, meta).to(dev)
-    n_params = sum(p.numel() for p in model.parameters())
+    n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    n_frozen = sum(p.numel() for p in model.parameters() if not p.requires_grad)
     opt = torch.optim.AdamW(param_groups(model, tc.weight_decay), lr=tc.lr, betas=(0.9, 0.99), eps=1e-8)
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: lr_factor(s, tc.warmup_steps, tc.max_steps, tc.min_lr_ratio))
@@ -312,7 +312,8 @@ def train(cfg: Config, device: str | None = None) -> Path:
     logger = Logger(out)
     samples = SampleWriter(cfg, meta, out, dev)
     sample_idx = pick_sample_indices(val_set.rows, tc.n_synth)
-    print(f"[train] {n_params / 1e6:.1f}M parameters | device {dev} | precision {precision} | "
+    print(f"[train] {n_params / 1e6:.1f}M trainable"
+          + (f" + {n_frozen / 1e6:.1f}M frozen" if n_frozen else "") + f" parameters | device {dev} | precision {precision} | "
           f"train {len(train_set)} utts / {len(sampler)} batches | val {len(val_set)} utts")
 
     t_saved, snapshot_step = time.time(), -1

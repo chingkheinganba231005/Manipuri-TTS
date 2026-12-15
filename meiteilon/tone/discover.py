@@ -26,7 +26,8 @@ often misused). The labels are therefore discovered from the recordings:
      speaker), Lum Iyek marks, and a per-word lexicon for native-speaker review.
 
 Outputs in --out: tone_labels.json, tone_model.pkl, tone_report.md,
-tone_report.json, tone_lexicon.tsv.
+tone_report.json, tone_lexicon.tsv, and with --method lexical tone_lexicon.json
+(word -> class per syllable; training reads it as train.tone_labels).
 """
 
 from __future__ import annotations
@@ -46,6 +47,7 @@ from ..model.modules import sequence_mask
 from ..model.phrasing import syllable_phrase_final
 from ..model.prosody import mean_over_spans, rhyme_spans, sample_contour, syllable_masks
 from ..utils import default_device, load_model
+from .lexicon import ToneLexicon
 from .features import FEATURE_NAMES, SEMITONES_PER_LOG, ToneClassifier, coda_class, contour_features, phrase_index
 from .lexical import discover_lexical, onset_class
 
@@ -157,6 +159,7 @@ def collect(model, meta: dict, data_dir: str, splits: list[str], device, batch_f
                     cols["pos"].append(SYLPOS[1 if s.n_in_word == 1 else 2 if s.index_in_word == 0 else
                                               4 if s.index_in_word == s.n_in_word - 1 else 3])
                     cols["index_in_word"].append(s.index_in_word)
+                    cols["n_in_word"].append(s.n_in_word)
                     cols["phrase_final"].append(bool(final[k]))
                     cols["tone_mark"].append(s.tone_mark)
                     cols["speaker"].append(r["speaker"])
@@ -450,6 +453,11 @@ def main() -> None:
     (out / "tone_labels.json").write_text(json.dumps({"k": args.k, "names": clf.names, "labels": per_utt},
                                                      ensure_ascii=False), encoding="utf-8")
     clf.save(out / "tone_model.pkl")
+    if lexical is not None:
+        n_syl = dict(zip(data["word"].tolist(), data["n_in_word"].tolist()))
+        info = {"utterances": len(data["utts"]), "splits": list(args.splits), "min_count": lexical["min_count"],
+                "chosen": lexical["chosen"], "icc": lexical["icc"]}
+        ToneLexicon.from_keys(lexical["key_labels"], n_syl, clf.names, args.k, info).save(out / "tone_lexicon.json")
 
     # checks
     names = clf.names
@@ -504,7 +512,8 @@ def main() -> None:
         for r in lex:
             fh.write(f"{r['word']}\t{r['count']}\t{r['pattern']}\t{r['agreement']}\t{r['labels']}\n")
     print((out / "tone_report.md").read_text(encoding="utf-8"))
-    print(f"wrote {out}/tone_labels.json, tone_model.pkl, tone_report.md, tone_lexicon.tsv")
+    print(f"wrote {out}/tone_labels.json, tone_model.pkl, tone_report.md, tone_lexicon.tsv"
+          + (", tone_lexicon.json" if lexical is not None else ""))
 
 
 if __name__ == "__main__":

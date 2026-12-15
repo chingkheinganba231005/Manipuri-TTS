@@ -12,6 +12,7 @@ from torch.utils.data import Dataset, Sampler
 
 from ..audio import interpolate_lf0
 from ..frontend.tokenizer import Tokenizer
+from ..tone.lexicon import ToneLexicon
 
 TOKEN_KEYS = ("sym", "role", "sylpos", "tone_mark", "syl_idx", "word_idx")
 PAUSE_DROP = 4.0  # natural log of mel magnitude: about 35 dB below the utterance's loud frames
@@ -44,7 +45,7 @@ class TTSDataset(Dataset):
     alignment keeps those frames on spaces and punctuation."""
 
     def __init__(self, data_dir: str | Path, split: str, tokenizer: Tokenizer, stats: dict,
-                 tone_labels: dict | None = None, rows: list[dict] | None = None, min_pause_frames: int = 8):
+                 tone_labels: "dict | ToneLexicon | None" = None, rows: list[dict] | None = None, min_pause_frames: int = 8):
         self.root = Path(data_dir)
         self.min_pause_frames = min_pause_frames
         self.rows = rows if rows is not None else read_manifest(self.root / f"{split}.jsonl")
@@ -68,6 +69,8 @@ class TTSDataset(Dataset):
             ts = self.tok(self.rows[i]["text"])
             self._cache[i] = {k: torch.from_numpy(v) for k, v in ts.as_dict().items() if k in TOKEN_KEYS}
             self._cache[i]["n_syllables"] = ts.n_syllables
+            if isinstance(self.tone_labels, ToneLexicon):
+                self._cache[i]["tone"] = self.tone_labels.labels_for(ts)
         return self._cache[i]
 
     def __getitem__(self, i: int) -> dict:
@@ -85,7 +88,7 @@ class TTSDataset(Dataset):
         lf0n = (lf0 - st["lf0_mean"]) / st["lf0_std"] if vuv.any() else np.zeros_like(lf0)
         n_syl = tok["n_syllables"]
         tone = np.full(n_syl, -1, dtype=np.int64)
-        labels = self.tone_labels.get(r["id"])
+        labels = tok["tone"] if "tone" in tok else self.tone_labels.get(r["id"])
         if labels is not None and len(labels) == n_syl:
             tone[:] = labels
         return {
