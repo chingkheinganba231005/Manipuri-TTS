@@ -61,6 +61,11 @@ out.
     recording-quality class that only the decoder sees.
   * At synthesis, the best class that does not cost intelligibility is chosen automatically. The idea
     comes from Parler-TTS's recording descriptions and Audiobox's quality prompts.
+  * The training recordings of the top class average UTMOS 4.13, above OmniVoice's 3.96; the bottom
+    class's average 3.41.
+  * On the demo model (4,000 steps of fine-tuning, a quarter of the clips scored) the classes had no
+    measurable effect yet: they learned the right direction, but slowly. The GPU run scores every
+    clip and trains them from the start, and the tuner uses a class only if it measurably helps.
 * **Calibration and tuning after training.** These take minutes and need no retraining.
   * The syllable-duration scale.
   * Pause rates, matched to the speakers'.

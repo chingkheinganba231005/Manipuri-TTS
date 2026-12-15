@@ -407,6 +407,21 @@ the top two classes and keeps the one with the highest UTMOS whose CER stays
 within the tolerance of "unknown" and whose gain over "unknown" passes the
 paired test of section 3.8, so a class that does not measurably help is never
 used.
+
+Tested on the CPU demo model, forked at step 22k with five classes and trained
+4,000 more steps. Only 6,199 of the 22,483 training clips had been scored on
+the CPU, so most were "unknown". On the 30 tuning sentences the top two
+classes gave the same CER as "unknown" (0.084) and UTMOS 2.943 and 2.953
+against 2.940, so the tuner kept "unknown". The class embeddings had reached
+only a hundredth of the size of the speaker embeddings. They did point the
+right way: the worst and best classes are opposite (cosine −0.65), and pushed
+twelve times further from "unknown" the best class gained 0.041 ± 0.031 UTMOS
+(paired standard error) and the worst lost 0.046 ± 0.048. That is too little
+to use, and it cost the best class some CER (0.089). So the classes learn the
+right direction, slowly. The full run trains them from the first step, on
+every clip scored, for 150,000 steps, and the tuner uses a class only if its
+gain is real. The prize is large: the training recordings of the top class
+average UTMOS 4.13 and those of the bottom class 3.41.
 This follows generators conditioned on annotated or predicted recording
 quality: Parler-TTS's descriptions of the recording conditions (Lyth and King,
 2024), and Audiobox, whose training prompts carried a predicted quality score
