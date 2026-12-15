@@ -36,6 +36,18 @@ Preparation (`meiteilon.data.prepare_rasa`):
 * statistics: per-bin mel mean and standard deviation, per-speaker log-F0 mean
   and standard deviation.
 
+**Do the transcripts match the speech?** Large TTS corpora are cleaned with a
+speech recognizer before training (Emilia, He et al. 2024). Here AI4Bharat's
+Manipuri IndicConformer (section 7) transcribed 6,033 training recordings, a
+quarter of the set taken across all styles. Their pooled CER is 0.038, the
+same as the test recordings' 0.045, and half of them score 0.028 or better.
+Only 9 score above 0.5, all one-word names of one or two syllables that the
+recognizer does not know. Of utterances with at least 20 letters, 8 (0.13 %)
+score above 0.3; reading them, these are dialogue lines in which the speaker
+skipped or changed a word. Rasa is clean, so the final run filters nothing. The
+option stays for other corpora: `train.exclude` names a file of utterance ids
+that training and validation leave out.
+
 ## 2. Overview
 
 ```
@@ -867,6 +879,7 @@ so more steps may be needed.
   F5-TTS (sway sampling): Chen et al., 2024. CosyVoice: Du et al., 2024.
 * Global variance as an over-smoothing measure: Toda & Tokuda, 2007.
 * Probabilistic duration models: Mehta et al., Interspeech 2024 (arXiv:2406.05401).
+* Corpus cleaning by recognizer and quality filters: Emilia, He et al., 2024 (arXiv:2407.05361).
 * Prior Meitei Mayek TTS: Irengbam et al., *Text-to-Speech System for Meitei Mayek
   Script*, arXiv:2508.06870, 2025 (Tacotron 2 + HiFi-GAN, one speaker, 40 minutes,
   ARPAbet mapping, no tone modelling; MOS 3.43).
