@@ -57,6 +57,7 @@ import torch
 from .audio import MelConfig, extract_f0, f0_range, interpolate_lf0, mel_spectrogram
 from .data.dataset import TTSDataset, collate, to_device
 from .frontend.tokenizer import WB, Tokenizer
+from .model.decoder import sampling_defaults
 from .model.modules import sequence_mask
 from .model.phrasing import boundary_mask, break_names, break_targets, syllable_phrase_final
 from .tone.discover import is_emotional, syllable_contours
@@ -147,6 +148,9 @@ def main() -> None:
     ap.add_argument("--steps", type=int, default=32)
     ap.add_argument("--temperature", type=float, default=0.667)
     ap.add_argument("--prosody_temperature", type=float, default=0.8)
+    ap.add_argument("--guidance", type=float, default=None,
+                    help="decoder classifier-free guidance (default: the model's, see model/decoder.py)")
+    ap.add_argument("--sway", type=float, default=None, help="decoder sway sampling (default: the model's)")
     ap.add_argument("--save_wavs", action="store_true")
     ap.add_argument("--asr", nargs="?", const="default", default=None,
                     help="also score intelligibility with the Manipuri ASR (optionally its repository or folder)")
@@ -184,6 +188,8 @@ def main() -> None:
     out = Path(args.out)
     (out / "wavs").mkdir(parents=True, exist_ok=True)
 
+    sampling = sampling_defaults(cfg.model.cfm_cond_drop)
+    sampling.update({k: v for k, v in (("guidance", args.guidance), ("sway", args.sway)) if v is not None})
     rows: list[dict] = []
     tone_hits = defaultdict(int)
     for n, i in enumerate(order, 1):
@@ -200,7 +206,7 @@ def main() -> None:
             res = model.synthesize(batch["tokens"], batch["x_lengths"], batch["speaker"], batch["style"],
                                    n_syllables=batch["n_syllables"], n_steps=args.steps,
                                    temperature=args.temperature, prosody_temperature=args.prosody_temperature,
-                                   durations=None if ref is None else ref["durations"])
+                                   durations=None if ref is None else ref["durations"], **sampling)
             log_mel = denormalize_mel(res["mel"][0].float(), meta)
         wav = voc(log_mel[None])[0].cpu().numpy()
         if args.save_wavs:

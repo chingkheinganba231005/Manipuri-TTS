@@ -139,7 +139,7 @@ class MeiteiLonModel(nn.Module):
         self.cond_proj = nn.Linear(d, cfg.cond_dim)
         est = FlowEstimator(cfg.n_mels, cfg.cond_dim, d, cfg.dec_dim, cfg.dec_blocks, cfg.dec_heads,
                             cfg.dec_attn_every, cfg.dec_kernel)
-        self.decoder = CFMDecoder(est, cfg.sigma_min)
+        self.decoder = CFMDecoder(est, cfg.sigma_min, cfg.cfm_cond_drop)
 
     @property
     def min_pause_frames(self) -> int:
@@ -273,7 +273,8 @@ class MeiteiLonModel(nn.Module):
                    temperature: float = 0.667, prosody_temperature: float = 0.8, prosody_steps: int = 10,
                    tone_override: torch.Tensor | None = None, durations: torch.Tensor | None = None,
                    contour_override: torch.Tensor | None = None, solver: str = "euler",
-                   break_override: torch.Tensor | None = None, break_temperature: float = 0.0) -> dict:
+                   break_override: torch.Tensor | None = None, break_temperature: float = 0.0,
+                   guidance: float = 0.0, sway: float = 0.0) -> dict:
         """Returns normalized mel [B, n_mels, T] plus intermediate predictions.
 
         With `durations` (teacher-forced timing) the break classes are read from
@@ -320,7 +321,7 @@ class MeiteiLonModel(nn.Module):
             out.update({"contours": contours, "tones": tones, "lf0_frames": f0_frames,
                         "rhyme_starts": starts, "rhyme_ends": ends})
         c = self._frame_condition(h_y, f0_frames)
-        out["mel"] = self.decoder.sample(y_mask, mu_y, c, g, n_steps, temperature, solver)
+        out["mel"] = self.decoder.sample(y_mask, mu_y, c, g, n_steps, temperature, solver, guidance, sway)
         out["mu"] = mu_y
         return out
 

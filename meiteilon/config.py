@@ -41,6 +41,7 @@ class ModelConfig:
     dec_kernel: int = 7
     n_mels: int = 100
     sigma_min: float = 1e-4
+    cfm_cond_drop: float = 0.0         # share of utterances whose text conditions the decoder drops (enables guidance)
     w_dur: float = 1.0
     w_prior: float = 1.0
     w_cfm: float = 1.0

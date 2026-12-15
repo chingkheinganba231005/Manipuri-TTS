@@ -11,6 +11,7 @@
 inherit: E_full.yaml
 model:
   text_bert: assets/meiteilon_bert.pt
+  cfm_cond_drop: 0.2       # 20% of utterances train the decoder without text conditions: enables guidance
 train:
   out_dir: runs/final
   init_from: null

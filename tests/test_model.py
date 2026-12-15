@@ -91,3 +91,32 @@ def test_render_ignores_invalid_syllables():
     valid = torch.tensor([[True, False, True]])
     f = render_contour(pts, starts, ends, valid, 30)
     assert f.max() <= 2.0 + 1e-6  # the invalid syllable (value 5) is not used
+
+
+def test_decoder_guidance_and_sway():
+    from meiteilon.model.decoder import CFMDecoder, FlowEstimator, sampling_defaults
+    torch.manual_seed(0)
+    est = FlowEstimator(8, 4, 6, d=16, n_blocks=2, heads=2)
+    with torch.no_grad():  # a non-zero output layer, so the field depends on its inputs
+        est.out.weight.normal_(0, 0.1)
+    dec = CFMDecoder(est, cond_drop=1.0).eval()
+    mu, c, g = torch.randn(2, 8, 10), torch.randn(2, 4, 10), torch.randn(2, 6)
+    mask = torch.ones(2, 10, dtype=torch.bool)
+    x, t = torch.randn(2, 8, 10), torch.full((2,), 0.3)
+    v_cond = est(x, mask, mu, c, t, g)
+    v_uncond = est(x, mask, torch.zeros_like(mu), torch.zeros_like(c), t, g)
+    assert torch.allclose(dec.velocity(x, mask, mu, c, t, g), v_cond)
+    assert torch.allclose(dec.velocity(x, mask, mu, c, t, g, guidance=0.5), 1.5 * v_cond - 0.5 * v_uncond, atol=1e-5)
+    # cond_drop = 1 trains only the unconditional field: the loss ignores mu and c
+    dec.train()
+    torch.manual_seed(1)
+    a = dec.loss(torch.randn(2, 8, 10), mask, mu, c, g)
+    torch.manual_seed(1)
+    b = dec.loss(torch.randn(2, 8, 10), mask, mu * 0, c * 0, g)
+    assert torch.allclose(a, b)
+    # sway keeps the end points and the order, and packs steps towards t = 0
+    for sway in (0.0, -0.5, -1.0):
+        ts = CFMDecoder.time_grid(16, sway)
+        assert ts[0] == 0 and abs(float(ts[-1]) - 1) < 1e-6 and bool((ts[1:] > ts[:-1]).all())
+    assert CFMDecoder.time_grid(16, -1.0)[1] < CFMDecoder.time_grid(16, 0.0)[1]
+    assert sampling_defaults(0.0)["guidance"] == 0.0 and sampling_defaults(0.2)["guidance"] > 0

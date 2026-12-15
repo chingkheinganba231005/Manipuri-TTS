@@ -46,6 +46,7 @@ from .audio import MelConfig
 from .config import Config, load_config
 from .data.dataset import FrameBudgetSampler, TTSDataset, collate, to_device
 from .frontend.tokenizer import Tokenizer
+from .model.decoder import sampling_defaults
 from .model.phrasing import first_frame
 from .tone.lexicon import load_tone_labels
 from .utils import (EMA, build_model, default_device, denormalize_mel, inference_state, load_checkpoint,
@@ -226,7 +227,7 @@ class SampleWriter:
             batch = to_device(collate([dataset[i]]), self.device)
             torch.manual_seed(1234)
             res = model.synthesize(batch["tokens"], batch["x_lengths"], batch["speaker"], batch["style"],
-                                   n_syllables=batch["n_syllables"])
+                                   n_syllables=batch["n_syllables"], **sampling_defaults(model.cfg.cfm_cond_drop))
             wav = voc(denormalize_mel(res["mel"][0].float(), self.meta)[None])[0].cpu().numpy()
             counts.append(error_counts(dataset.rows[i]["text"], asr.transcribe(wav, voc.sample_rate)))
         return pooled(counts)
@@ -243,7 +244,7 @@ class SampleWriter:
             batch = to_device(collate([item]), self.device)
             torch.manual_seed(1234)
             res = model.synthesize(batch["tokens"], batch["x_lengths"], batch["speaker"], batch["style"],
-                                   n_syllables=batch["n_syllables"])
+                                   n_syllables=batch["n_syllables"], **sampling_defaults(model.cfg.cfm_cond_drop))
             mel = denormalize_mel(res["mel"][0].float(), self.meta)
             np.save(out / f"{item['id']}.npy", mel.cpu().numpy().astype(np.float32))
             gt = denormalize_mel(item["mel"].to(self.device), self.meta)
