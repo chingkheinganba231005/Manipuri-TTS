@@ -352,6 +352,48 @@ lesson holds:
 * treat consistency as necessary, not sufficient, because misplaced rhyme
   spans can give consistent but wrong labels.
 
+**Check on real speech.** The check used a slice of Rasa Manipuri:
+
+* data: two of the 25 training shards, which is 1,820 utterances or 3.7 hours,
+  951 male and 869 female; the validation split held 39 utterances;
+* model: the tiny B (`configs/debug_tiny.yaml`, 0.7 M parameters), trained for
+  4,000 steps on a CPU. The real B has about 30 times as many parameters and
+  trains for 150,000 steps, so these numbers are a floor.
+
+* **Pauses.** 98 % of the silences inside sentences were aligned to a space
+  or a punctuation mark, and 99.2 % of all silent frames were aligned to a
+  space, a punctuation mark or a sentence edge. The pause rule holds on real
+  audio: none of 600 utterances checked had more silences inside it than places
+  where a silence is allowed. Spaces were split as follows: 52 % none, 35 %
+  short, 13 % long. A space with no pause took a median of 32 ms.
+* **Gaps on unseen sentences.** Class accuracy was 0.59 and pause F1 was 0.49.
+  A baseline that pauses only at punctuation scored 0.58 and 0.10. Many long
+  pauses fall at plain spaces (65 of the 75 long gaps), which is what the
+  break predictor has to learn from the words.
+* **Consonant–vowel boundary.** The aligner moves the start of each vowel into
+  the syllable onset. For voiceless stop onsets (K, T, P), voicing over the
+  first, middle and last thirds of the onset was 0.33, 0.78 and 0.90. Onsets
+  averaged 107 ms and vowels 60 ms, about the same as at step 500
+  (100 and 58 ms). This hurts tone analysis, not synthesis: the decoder sees the
+  same split at training and inference time.
+* **Tones.** Discovery found a level and a falling class (86 % and 14 %).
+  Their labels were no more consistent across repeated words than shuffled
+  labels: 0.846 against 0.863. The same held when contours were taken over
+  the whole syllable, which avoids the boundary problem above: 0.859 against
+  0.869. The continuous pitch features carry more:
+  * with vowel, coda and position in the word held fixed, the same syllable of
+    the same word predicts its height and slope (split-half r 0.44 and 0.43;
+    shuffled about 0);
+  * with the onset consonant and the position in the sentence also held fixed,
+    height r is 0.17 and relative height 0.25, and slope drops to 0.08.
+    Those controls nearly identify the syllable, so these values are lower
+    bounds.
+
+  So the words carry some pitch of their own, but it does not split into
+  two clean classes. On this evidence the decision rule above says to train E
+  without the tone head. The prosody flow still learns pitch per word from
+  context. Repeat discovery with the full B before deciding.
+
 ## 6. Pipeline
 
 | stage | command | output |
@@ -425,7 +467,13 @@ so more steps may be needed.
 
 * **Pseudo-tones are a hypothesis.** The checks in section 5 decide whether
   they behave like lexical tone. Native-speaker review of `tone_lexicon.tsv`
-  matters more than any score.
+  matters more than any score. On a 3.7-hour Rasa slice they did not
+  (section 5).
+* **Onsets take the start of the vowel.** Aligning one token per onset and
+  one per vowel lets the vowel's start slide into the onset (section 5).
+  Synthesis is unaffected, but rhyme pitch contours start late. Taking
+  contours over the voiced part of the whole syllable is the fallback if the
+  full B shows the same pattern.
 * **Pronunciation choices need native review.** A consonant letter without a
   vowel sign is read with the inherent vowel. That is correct for native
   words, but loanwords and names may drop it: ꯃꯅꯤꯄꯨꯔ is parsed
