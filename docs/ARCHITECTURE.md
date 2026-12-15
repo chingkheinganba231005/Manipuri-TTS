@@ -664,13 +664,23 @@ deleted files in its trash for 30 days, and they count against the storage
 quota: each 30-minute save leaves an old `last.pt` there, so empty the trash
 during long runs or raise `train.save_every_minutes`.
 
-Time: data preparation takes minutes to an hour, depending on the CPU count.
-For training, the log prints `audio_sec_per_sec`: one epoch of the training set
-is about 45 hours of audio, so an epoch takes about 162,000 /
-`audio_sec_per_sec` seconds. As a planning guess, to be replaced by the measured rate after a few
-hundred steps: 0.2 to 0.4 s per step on an A100 and 3 to 4 times that on a T4,
-which puts B (150k steps) at roughly 10 to 15 hours on an A100. C, D and E
-(100k steps each, from B) take about two thirds of that each. Lower
+Time: data preparation takes minutes to an hour, depending on the CPU count
+(here: 4 cores, about 6 minutes for all 28 shards with Praat F0). For training,
+the log prints `audio_sec_per_sec`: the training set is 41.3 hours of audio,
+so an epoch takes about 149,000 / `audio_sec_per_sec` seconds. As a planning
+guess, to be replaced by the measured rate after a few hundred steps: 0.2 to
+0.4 s per step on an A100 and 3 to 4 times that on a T4, which puts the single
+run (`configs/final.yaml`, 150k steps) at roughly 10 to 15 hours on an A100.
+The research sequence costs more: B (150k steps), then C, D and E (100k steps
+each, from B), plus tone discovery.
+
+What was done on a CPU (4 cores) for the assets: the aligner for the tone
+lexicon (12,000 steps, about 2 hours single-threaded), tone discovery (5
+minutes) and MeiteiLon-BERT (10,000 steps, about 3 hours with bfloat16
+autocast). Lesson: when several jobs share the CPU, give each one thread (and
+`train.num_workers=1`). With two threads per job, the small aligner ran 20
+times slower, because its many small operations wait for descheduled
+threads. Lower
 `train.max_frames_per_batch` if memory runs out; batches then hold less audio,
 so more steps may be needed.
 

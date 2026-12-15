@@ -19,11 +19,16 @@ about 51 hours of studio recordings, neutral and emotional styles).
   and pause between others. The model gives every space and punctuation mark a gap class (joined,
   short pause, long pause), learned from the pauses in the recordings without labels, and conditions
   timing, pitch and the decoder on the resulting spoken phrases. Gaps can be forced word by word.
-* **Syllable prosody.** Each syllable's rhyme pitch contour is predicted explicitly, by regression or
-  by a flow-matching model. Tone classes are discovered from the recordings at the level of words:
-  each word's syllables are classified from their pitch averaged over every occurrence, and the
-  classes are kept only if they reproduce across independent halves of the corpus. A tone head
-  learns them from the text, and they can be forced syllable by syllable.
+* **Syllable prosody and tone.** Each syllable's rhyme pitch contour is predicted explicitly, by
+  regression or by a flow-matching model. Tone classes were discovered from all 42 hours of
+  recordings at the level of words: each word's syllables are classified from their pitch averaged
+  over every occurrence, and the classes reproduce across independent halves of the corpus (Cohen's
+  kappa 0.55, against 0 for shuffled halves). The two classes match the shapes of Manipuri's level and
+  falling tones in the acoustic study ManiTo. They ship as a 4,900-word tone lexicon that labels
+  syllables from the text; a tone head learns them, and they can be forced syllable by syllable.
+* **MeiteiLon-BERT.** A small BERT over the same tokens, pretrained on Manipuri Wikipedia and the
+  Rasa transcripts (PL-BERT style: masked sounds and the word each syllable belongs to), feeds the
+  encoder, frozen, so the model knows words it has never heard.
 * **Flow-matching mel decoder.** ConvNeXt blocks with attention, conditioned on the pitch contour.
 * **Vocoder.** [BigVGAN-v2](https://github.com/NVIDIA/BigVGAN) (24 kHz, 100 bands), optionally
   fine-tuned on Rasa.
@@ -33,16 +38,16 @@ What changed from the v2 prototype is in [docs/REVIEW_v2.md](docs/REVIEW_v2.md).
 
 ## Status
 
-Every stage runs end to end and is tested on a small synthetic corpus with the Rasa layout
-(`tests/fake_rasa.py`). Tiny versions of B, C and D have been trained on a 3.7-hour slice of Rasa
-Manipuri on a CPU as a check: pauses, alignment and word-level tone classes behave on real speech
-(results in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 5). The full-size models train on
-Colab.
+Everything that does not need a GPU is done and ships in [`assets/`](assets): the tone lexicon (from
+an aligner trained on the full corpus and tone discovery) and MeiteiLon-BERT. What is left is **one
+training run** of the full model (`configs/final.yaml`) on a GPU. Every stage is tested end to end on a
+small synthetic corpus with the Rasa layout (`tests/fake_rasa.py`), and small models were trained on
+the real corpus on a CPU (results in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
 
 ## Quick start
 
-Colab: open the notebook above. It covers setup, data, all training runs, evaluation, vocoder
-fine-tuning and a listening test, and every run resumes after a disconnect.
+Colab: open the notebook above. It covers setup, data, the training run, synthesis, evaluation,
+vocoder fine-tuning and a listening test, and the run resumes after a disconnect.
 
 Local or another GPU machine (Python 3.10 or newer):
 
@@ -53,19 +58,15 @@ pip install -e .            # add [world] for the WORLD F0 trackers, [dev] for t
 export HF_TOKEN=hf_...      # a read token
 python -m meiteilon.data.prepare_rasa --out data/rasa_mni
 
-# 2. baseline B (syllable parser, no explicit prosody), also the aligner for step 3
-python -m meiteilon.train --config configs/B_parser.yaml
+# 2. the one training run: the full model with the shipped tone lexicon and text BERT
+python -m meiteilon.train --config configs/final.yaml
 
-# 3. tone discovery: read runs/tones/tone_report.md before using the labels
-python -m meiteilon.tone.discover --ckpt runs/B_parser/last.pt --data_dir data/rasa_mni --out runs/tones
-
-# 4. full model E (prosody flow + tone classes), starting from B
-python -m meiteilon.train --config configs/E_full.yaml
-#    without tones:  --set model.n_tones=0 train.tone_labels=null
-
-# 5. speak
-python -m meiteilon.synthesize --ckpt runs/E_full/best.pt --text "ꯃꯅꯤꯄꯨꯔ ꯑꯁꯤ ꯑꯐꯕ ꯂꯩꯕꯥꯛ ꯑꯃꯅꯤ꯫" --out hello.wav
+# 3. speak
+python -m meiteilon.synthesize --ckpt runs/final/best.pt --text "ꯃꯅꯤꯄꯨꯔ ꯑꯁꯤ ꯑꯐꯕ ꯂꯩꯕꯥꯛ ꯑꯃꯅꯤ꯫" --out hello.wav
 ```
+
+The research sequence (baseline B, tone discovery, E from B, ablations A to D, rebuilding the BERT) is
+in the notebook's appendix and in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 6.
 
 Training saves `last.pt` every 30 minutes, every 10,000 steps and when it is stopped, and the same
 command continues from it. On Colab the runs folder lives on Google Drive.
@@ -78,7 +79,7 @@ From Python:
 ```python
 from meiteilon.synthesize import MeiteiLonTTS
 
-tts = MeiteiLonTTS("runs/E_full/best.pt")
+tts = MeiteiLonTTS("runs/final/best.pt")
 wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", speaker="M")   # style=...: one of tts.styles
 print(tts.explain("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫"))   # parse, tone classes, durations and the gap after each word
 wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", breaks={0: "long"})   # force a long pause after word 0
@@ -88,7 +89,9 @@ wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", breaks={0: "
 
 | | |
 |---|---|
-| `python -m meiteilon.evaluate` | objective metrics on the test split (F0, voicing, mel distortion, contour error, tone accuracy, pauses between words) |
+| `python -m meiteilon.evaluate` | objective metrics on the test split (F0, voicing, mel distortion, contour error, tone accuracy with `--tone_model assets/tone_model.pkl`, pauses between words) |
+| `python -m meiteilon.tone.discover` | tone discovery: rebuilds the tone lexicon from an aligner |
+| `python -m meiteilon.text_pretrain` | pretrains MeiteiLon-BERT on Meitei Mayek text |
 | `python -m meiteilon.vocoder` | resynthesize recordings to check the vocoder |
 | `scripts/audit_text.py` | review sheets for native speakers (parses, number words, loanwords) |
 | `scripts/prepare_bigvgan_finetune.py` | set up BigVGAN fine-tuning (recordings, then ground-truth-aligned mels) |
@@ -102,10 +105,11 @@ wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", breaks={0: "
 meiteilon/
   frontend/     normalizer, numbers, syllable parser, tokenizer
   data/         Rasa preparation, dataset and batching
-  model/        encoder, alignment, phrasing, syllable prosody, flow-matching decoder
-  tone/         pitch features and tone discovery
+  model/        encoder, text BERT, alignment, phrasing, syllable prosody, flow-matching decoder
+  tone/         pitch features, tone discovery, tone lexicon
   train.py  synthesize.py  evaluate.py  vocoder.py  config.py  audio.py  utils.py
-configs/        B_parser (baseline), A/B_nophrase/C/D ablations, E_full, debug_tiny
+assets/         tone lexicon (+ review sheet, report, classifier), MeiteiLon-BERT
+configs/        final (the one run), B_parser (baseline), A/B_nophrase/C/D ablations, E_full, aligner_cpu, debug_tiny
 scripts/        text audit, vocoder fine-tuning, export, listening test
 notebooks/      Colab notebook
 tests/          unit tests and an end-to-end pipeline test on synthetic data
@@ -122,11 +126,14 @@ pytest -m "not slow"      # without the end-to-end pipeline test
 
 * Number words (`NUMBER_WORDS_NEED_REVIEW` in `meiteilon/frontend/numbers.py`).
 * Loanwords and names where the inherent vowel is not pronounced: ꯃꯅꯤꯄꯨꯔ is parsed `ma.ni.pu.ra`.
-* The discovered tone classes (`tone_lexicon.tsv` from tone discovery).
+* The tone lexicon ([`assets/tone_lexicon.tsv`](assets/tone_lexicon.tsv)): does each word's pattern of
+  LEVEL and FALL match how it is said? Spellings with two words of different tone (ꯃꯤ "man" with a
+  falling tone, "spider" with a level one) get the class of the more frequent word.
 
 `scripts/audit_text.py` writes the review sheets.
 
 ## Data and credits
 
 Rasa is released by AI4Bharat under CC-BY-4.0: credit AI4Bharat and the Rasa paper wherever models
-or audio trained on it are shared. BigVGAN is by NVIDIA (MIT license).
+or audio trained on it are shared. MeiteiLon-BERT is also trained on Manipuri Wikipedia text
+(CC BY-SA). BigVGAN is by NVIDIA (MIT license). Tone names follow ManiTo (Devi and Das, ICON 2021).

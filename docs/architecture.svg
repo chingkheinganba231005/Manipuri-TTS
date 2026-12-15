@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1010" viewBox="0 0 1100 1010" font-family="Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1012" viewBox="0 0 1100 1012" font-family="Helvetica, Arial, sans-serif">
 <defs><marker id="a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#495057"/></marker></defs>
-<rect width="1100" height="1010" fill="#ffffff"/>
+<rect width="1100" height="1012" fill="#ffffff"/>
 <text x="40" y="38" font-size="24" font-weight="700" fill="#212529">MeiteiLon TTS</text>
 <text x="232" y="38" font-size="15" fill="#868e96">from Meitei Mayek text to speech, and how it is trained</text>
 <rect x="40" y="62" width="620" height="62" rx="10" fill="#f1f3f5" stroke="#868e96" stroke-width="2"/>
@@ -11,9 +11,9 @@
 <text x="54" y="199" font-size="13" fill="#495057">onset, nucleus, off-glide, coda; Apun Iyek clusters; Lum Iyek</text>
 <text x="54" y="217" font-size="13" fill="#495057">one token per sound, plus a token for every space and punctuation mark</text>
 <rect x="40" y="258" width="620" height="74" rx="10" fill="#edf2ff" stroke="#748ffc" stroke-width="2"/>
-<text x="54" y="282" font-size="16" font-weight="700" fill="#212529">Conformer encoder</text>
-<text x="54" y="303" font-size="13" fill="#495057">6 layers, d = 256, rotary attention, speaker and style embeddings</text>
-<text x="54" y="321" font-size="13" fill="#495057">gives token states h and a prior mean of the mel (mu)</text>
+<text x="54" y="282" font-size="16" font-weight="700" fill="#212529">Conformer encoder (+ MeiteiLon-BERT)</text>
+<text x="54" y="303" font-size="13" fill="#495057">input: tokens + frozen MeiteiLon-BERT features, speaker, style</text>
+<text x="54" y="321" font-size="13" fill="#495057">6 layers, d = 256; gives token states h and a mel prior mean (mu)</text>
 <rect x="40" y="362" width="300" height="112" rx="10" fill="#fff4e6" stroke="#ffa94d" stroke-width="2"/>
 <text x="54" y="386" font-size="16" font-weight="700" fill="#212529">Alignment</text>
 <text x="54" y="407" font-size="13" fill="#495057">training: Monotonic Alignment</text>
@@ -28,7 +28,7 @@
 <text x="374" y="461" font-size="13" fill="#495057">embeddings are added to h</text>
 <rect x="40" y="504" width="620" height="92" rx="10" fill="#ebfbee" stroke="#51cf66" stroke-width="2"/>
 <text x="54" y="528" font-size="16" font-weight="700" fill="#212529">Syllable prosody</text>
-<text x="54" y="549" font-size="13" fill="#495057">pool tokens into syllables; pseudo-tone head (level / falling)</text>
+<text x="54" y="549" font-size="13" fill="#495057">pool tokens into syllables; tone head (LEVEL / FALL, from the lexicon)</text>
 <text x="54" y="567" font-size="13" fill="#495057">flow matching over a 4-point log-F0 contour for each rhyme</text>
 <text x="54" y="585" font-size="13" fill="#495057">the contour becomes a pitch embedding</text>
 <rect x="40" y="626" width="620" height="74" rx="10" fill="#fff0f6" stroke="#f783ac" stroke-width="2"/>
@@ -51,55 +51,58 @@
 <text x="704" y="205" font-size="12" fill="#6c757d">fixed rules, no vocabulary file</text>
 <line x1="670" y1="286" x2="694" y2="286" stroke="#ced4da" stroke-width="2"/>
 <text x="704" y="292" font-size="13" font-weight="700" fill="#343a40">Loss: prior (mel vs mu)</text>
-<text x="704" y="309" font-size="12" fill="#6c757d">alignment learned jointly</text>
+<text x="704" y="309" font-size="12" fill="#6c757d">BERT pretrained on Wikipedia and</text>
+<text x="704" y="326" font-size="12" fill="#6c757d">transcripts, frozen</text>
 <line x1="670" y1="396" x2="694" y2="396" stroke="#ced4da" stroke-width="2"/>
 <text x="704" y="402" font-size="13" font-weight="700" fill="#343a40">Loss: duration, gap class</text>
 <text x="704" y="419" font-size="12" fill="#6c757d">no labels: classes come from</text>
 <text x="704" y="436" font-size="12" fill="#6c757d">the pauses in the recordings</text>
 <line x1="670" y1="530" x2="694" y2="530" stroke="#ced4da" stroke-width="2"/>
 <text x="704" y="536" font-size="13" font-weight="700" fill="#343a40">Loss: contour flow, tone</text>
-<text x="704" y="553" font-size="12" fill="#6c757d">tones found by clustering the</text>
-<text x="704" y="570" font-size="12" fill="#6c757d">pitch of neutral speech</text>
+<text x="704" y="553" font-size="12" fill="#6c757d">tone labels from a 4,900-word</text>
+<text x="704" y="570" font-size="12" fill="#6c757d">lexicon found in 42 h of speech</text>
 <line x1="670" y1="644" x2="694" y2="644" stroke="#ced4da" stroke-width="2"/>
 <text x="704" y="650" font-size="13" font-weight="700" fill="#343a40">Loss: conditional flow matching</text>
 <line x1="670" y1="742" x2="694" y2="742" stroke="#ced4da" stroke-width="2"/>
-<text x="704" y="748" font-size="13" font-weight="700" fill="#343a40">Pretrained, then fine-tuned</text>
-<text x="704" y="765" font-size="12" fill="#6c757d">on Rasa recordings</text>
+<text x="704" y="748" font-size="13" font-weight="700" fill="#343a40">Pretrained; fine-tuning on</text>
+<text x="704" y="765" font-size="12" fill="#6c757d">Rasa recordings is optional</text>
 <text x="40" y="838" font-size="18" font-weight="700" fill="#212529">Training pipeline</text>
-<rect x="40" y="856" width="150" height="96" rx="10" fill="#f8f9fa" stroke="#adb5bd" stroke-width="2"/>
-<text x="54" y="880" font-size="16" font-weight="700" fill="#212529">0  Prepare</text>
-<text x="54" y="901" font-size="13" fill="#495057">Rasa Manipuri,</text>
-<text x="54" y="919" font-size="13" fill="#495057">24 kHz mel, F0,</text>
-<text x="54" y="937" font-size="13" fill="#495057">text parsed</text>
-<rect x="214" y="856" width="150" height="96" rx="10" fill="#f8f9fa" stroke="#adb5bd" stroke-width="2"/>
-<text x="228" y="880" font-size="16" font-weight="700" fill="#212529">1  Train B</text>
-<text x="228" y="901" font-size="13" fill="#495057">alignment,</text>
-<text x="228" y="919" font-size="13" fill="#495057">phrasing,</text>
-<text x="228" y="937" font-size="13" fill="#495057">baseline decoder</text>
-<line x1="193" y1="904" x2="211" y2="904" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
+<rect x="40" y="856" width="150" height="96" rx="10" fill="#ebfbee" stroke="#51cf66" stroke-width="2"/>
+<text x="54" y="880" font-size="16" font-weight="700" fill="#212529">Shipped: tones</text>
+<text x="54" y="901" font-size="13" fill="#495057">aligner + word-</text>
+<text x="54" y="919" font-size="13" fill="#495057">level discovery:</text>
+<text x="54" y="937" font-size="13" fill="#495057">tone lexicon</text>
+<rect x="214" y="856" width="150" height="96" rx="10" fill="#ebfbee" stroke="#51cf66" stroke-width="2"/>
+<text x="228" y="880" font-size="16" font-weight="700" fill="#212529">Shipped: BERT</text>
+<text x="228" y="901" font-size="13" fill="#495057">pretrained on</text>
+<text x="228" y="919" font-size="13" fill="#495057">Wikipedia and</text>
+<text x="228" y="937" font-size="13" fill="#495057">Rasa transcripts</text>
 <rect x="388" y="856" width="150" height="96" rx="10" fill="#f8f9fa" stroke="#adb5bd" stroke-width="2"/>
-<text x="402" y="880" font-size="16" font-weight="700" fill="#212529">2  Find tones</text>
-<text x="402" y="901" font-size="13" fill="#495057">cluster rhyme</text>
-<text x="402" y="919" font-size="13" fill="#495057">pitch; check</text>
-<text x="402" y="937" font-size="13" fill="#495057">consistency</text>
-<line x1="367" y1="904" x2="385" y2="904" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
+<text x="402" y="880" font-size="16" font-weight="700" fill="#212529">1  Prepare</text>
+<text x="402" y="901" font-size="13" fill="#495057">Rasa Manipuri,</text>
+<text x="402" y="919" font-size="13" fill="#495057">24 kHz mel, F0,</text>
+<text x="402" y="937" font-size="13" fill="#495057">text parsed</text>
 <rect x="562" y="856" width="150" height="96" rx="10" fill="#f8f9fa" stroke="#adb5bd" stroke-width="2"/>
-<text x="576" y="880" font-size="16" font-weight="700" fill="#212529">3  Train C, D, E</text>
-<text x="576" y="901" font-size="13" fill="#495057">pitch, tones,</text>
-<text x="576" y="919" font-size="13" fill="#495057">flow prosody</text>
-<text x="576" y="937" font-size="13" fill="#495057">(warm start from B)</text>
+<text x="576" y="880" font-size="16" font-weight="700" fill="#212529">2  Train once</text>
+<text x="576" y="901" font-size="13" fill="#495057">full model from</text>
+<text x="576" y="919" font-size="13" fill="#495057">scratch, 150k</text>
+<text x="576" y="937" font-size="13" fill="#495057">steps, one GPU</text>
 <line x1="541" y1="904" x2="559" y2="904" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
 <rect x="736" y="856" width="150" height="96" rx="10" fill="#f8f9fa" stroke="#adb5bd" stroke-width="2"/>
-<text x="750" y="880" font-size="16" font-weight="700" fill="#212529">4  Vocoder</text>
-<text x="750" y="901" font-size="13" fill="#495057">fine-tune</text>
-<text x="750" y="919" font-size="13" fill="#495057">BigVGAN-v2</text>
-<text x="750" y="937" font-size="13" fill="#495057">on Rasa</text>
+<text x="750" y="880" font-size="16" font-weight="700" fill="#212529">3  Vocoder</text>
+<text x="750" y="901" font-size="13" fill="#495057">optional:</text>
+<text x="750" y="919" font-size="13" fill="#495057">fine-tune</text>
+<text x="750" y="937" font-size="13" fill="#495057">BigVGAN-v2</text>
 <line x1="715" y1="904" x2="733" y2="904" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
 <rect x="910" y="856" width="150" height="96" rx="10" fill="#f8f9fa" stroke="#adb5bd" stroke-width="2"/>
-<text x="924" y="880" font-size="16" font-weight="700" fill="#212529">5  Evaluate</text>
+<text x="924" y="880" font-size="16" font-weight="700" fill="#212529">4  Evaluate</text>
 <text x="924" y="901" font-size="13" fill="#495057">pitch, tone, gap</text>
 <text x="924" y="919" font-size="13" fill="#495057">metrics; native</text>
 <text x="924" y="937" font-size="13" fill="#495057">listening test</text>
 <line x1="889" y1="904" x2="907" y2="904" stroke="#495057" stroke-width="2" marker-end="url(#a)"/>
-<text x="40" y="982" font-size="13" fill="#495057">Every run resumes after a disconnect: last.pt is saved to Google Drive every 30 minutes, on interruption and at the end.</text>
+<line x1="115" y1="952" x2="115" y2="962" stroke="#51cf66" stroke-width="2"/>
+<line x1="289" y1="952" x2="289" y2="962" stroke="#51cf66" stroke-width="2"/>
+<line x1="115" y1="962" x2="637" y2="962" stroke="#51cf66" stroke-width="2"/>
+<line x1="637" y1="962" x2="637" y2="955" stroke="#51cf66" stroke-width="2" marker-end="url(#a)"/>
+<text x="40" y="990" font-size="13" fill="#495057">The shipped steps ran on a CPU and are in assets/. The one training run resumes after a disconnect: last.pt is saved to Google Drive every 30 minutes.</text>
 </svg>
