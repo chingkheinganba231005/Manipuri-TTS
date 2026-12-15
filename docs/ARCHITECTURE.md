@@ -139,6 +139,30 @@ On a CPU, dropout was the largest cost of a pretraining step (40 %), so the
 BERT trains without it; bfloat16 autocast (AMX) and computing the word softmax
 only on vowels make a step three times faster.
 
+**Does it help?** Two D models (section 4: syllable parser, regression
+prosody, tone head; aligner-sized, 10,000 steps on the full corpus, same
+seed), with and without the BERT. With it, every validation loss is lower at
+every check; at 10,000 steps: duration 0.416 against 0.423, prosody 0.504
+against 0.521, gap classes 0.684 against 0.694, and the tone head 0.051
+against 0.121, less than half. On 600 test sentences (synthesis from the
+recordings' timing) the synthesized syllable pitch follows the recordings'
+slightly better (correlation of rhyme height 0.666 against 0.662, of slope
+0.449 against 0.433; the tone head picks the lexicon's class for 99.0 % of
+labelled syllables against 96.9 %), and on 400 test sentences the predicted
+gaps between words are as good (pause F1 0.691 against 0.690; the
+punctuation-only baseline gets 0.113). The gain sits on words the lexicon
+knows: on unseen words (9 % of syllables) neither model is better.
+
+Linear probes say why. The BERT's state at a space predicts whether the
+speakers paused there (logistic regression trained on 2,000 utterances,
+scored on 3,703 gaps of 400 test utterances) with AUC 0.723 (pause F1 0.536),
+against 0.700 (0.488) from the same network with random weights: it has
+learned something about phrasing. Its state at a syllable's vowel predicts
+the tone class of words held out of the probe's training no better than
+random weights do (AUC 0.61 against 0.65, section 9): it knows the words it
+has seen, which is what the tone head needs, but tone is not guessable from
+spelling.
+
 ### 3.2 Encoder and alignment
 
 A 6-layer Conformer (d = 256, 4 heads with rotary position embeddings,
