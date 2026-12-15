@@ -55,6 +55,8 @@ class TrainConfig:
     data_dir: str = "data/rasa_mni"
     out_dir: str = "runs/exp"
     tone_labels: str | None = None     # tone lexicon (assets/tone_lexicon.json) or tone_labels.json from tone.discover
+    exclude: str | None = None         # utterance ids left out of train and val (assets/rasa_exclude.txt: recordings
+                                       # whose speech does not match their transcript, found by ASR)
     init_from: str | None = None       # warm start (non-strict) from another checkpoint
     max_frames_per_batch: int = 32000
     max_steps: int = 300_000

@@ -44,7 +44,7 @@ from torch.utils.data import DataLoader
 
 from .audio import MelConfig
 from .config import Config, load_config
-from .data.dataset import FrameBudgetSampler, TTSDataset, collate, to_device
+from .data.dataset import FrameBudgetSampler, TTSDataset, collate, read_exclude, to_device
 from .frontend.tokenizer import Tokenizer
 from .model.decoder import sampling_defaults
 from .model.phrasing import first_frame
@@ -308,8 +308,12 @@ def train(cfg: Config, device: str | None = None) -> Path:
 
     frame_ms = 1000.0 * meta["mel"]["hop_length"] / meta["mel"]["sample_rate"]
     min_pause = first_frame(float(mc.break_ms[0]), frame_ms)  # silences this long are pauses
-    train_set = TTSDataset(tc.data_dir, "train", tok, stats, tone_labels, min_pause_frames=min_pause)
-    val_set = TTSDataset(tc.data_dir, "val", tok, stats, tone_labels, min_pause_frames=min_pause)
+    tc.exclude = resolve_path(tc.exclude)
+    exclude = read_exclude(tc.exclude)
+    train_set = TTSDataset(tc.data_dir, "train", tok, stats, tone_labels, min_pause_frames=min_pause, exclude=exclude)
+    val_set = TTSDataset(tc.data_dir, "val", tok, stats, tone_labels, min_pause_frames=min_pause, exclude=exclude)
+    if exclude:
+        print(f"[train] {tc.exclude}: {len(exclude)} utterances left out; train {len(train_set)}, val {len(val_set)}")
     if len(train_set) == 0 or len(val_set) == 0:
         raise SystemExit(f"[train] empty split in {tc.data_dir}: train {len(train_set)}, val {len(val_set)} "
                          "utterances; prepare more data or raise --val_frac")

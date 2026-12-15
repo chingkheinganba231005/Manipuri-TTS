@@ -39,16 +39,31 @@ def read_manifest(path: str | Path) -> list[dict]:
         return [json.loads(line) for line in fh if line.strip()]
 
 
+def read_exclude(path: str | Path | None) -> set[str]:
+    """Utterance ids to leave out: the first field of each line; blank lines and # comments are skipped."""
+    if not path:
+        return set()
+    ids = set()
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line:
+            ids.add(line.split()[0])
+    return ids
+
+
 class TTSDataset(Dataset):
     """Utterances of one split. `min_pause_frames` > 0 adds a "pause" mask of the
     frames inside pauses of at least that many frames (`pause_frames`); the
     alignment keeps those frames on spaces and punctuation."""
 
     def __init__(self, data_dir: str | Path, split: str, tokenizer: Tokenizer, stats: dict,
-                 tone_labels: "dict | ToneLexicon | None" = None, rows: list[dict] | None = None, min_pause_frames: int = 8):
+                 tone_labels: "dict | ToneLexicon | None" = None, rows: list[dict] | None = None, min_pause_frames: int = 8,
+                 exclude: set[str] | None = None):
         self.root = Path(data_dir)
         self.min_pause_frames = min_pause_frames
         self.rows = rows if rows is not None else read_manifest(self.root / f"{split}.jsonl")
+        if exclude:
+            self.rows = [r for r in self.rows if r["id"] not in exclude]
         self.tok = tokenizer
         self.mel_mean = torch.tensor(stats["mel_mean"], dtype=torch.float32)[:, None]
         self.mel_std = torch.tensor(stats["mel_std"], dtype=torch.float32)[:, None]
