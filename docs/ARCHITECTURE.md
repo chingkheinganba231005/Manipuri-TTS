@@ -379,8 +379,9 @@ hundred validation recordings, in minutes and without retraining:
   (0.652 to 0.646).
 
 On 30 test sentences the calibrated model's speech is as long as the
-recordings (duration ratio 1.015, from 0.907) and slightly clearer
-(ASR CER 0.413, from 0.427).
+recordings (duration ratio 1.015, from 0.907) and as intelligible (ASR CER
+0.413 against 0.427 uncalibrated at temperature 0.667, 0.351 against 0.349
+at 0.4): what calibration buys is natural speaking rate and pause frequency.
 
 **Sampling (`--tune`).** The decoder's noise scale matters more than either.
 On the same small model, test CER falls from 0.427 at the usual temperature
