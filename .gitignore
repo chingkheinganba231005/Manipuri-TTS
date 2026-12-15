@@ -20,6 +20,7 @@ dist/
 tb/
 *_key.csv
 *.pt
+!/assets/*.pt
 *.wav
 *.npy
 *.parquet
