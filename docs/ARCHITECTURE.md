@@ -319,7 +319,9 @@ Two sampling refinements from recent flow-matching TTS are built in:
 * **Sway sampling** (F5-TTS): the solver's time steps are warped,
   t = u + s · (cos(πu/2) − 1 + u), so that with s < 0 more of them fall early
   in the flow, where the coarse structure of the mel is decided
-  (`--sway`, default 0).
+  (`--sway`, default 0). F5-TTS reports its gains mainly at few steps; at
+  32 Euler steps it did not help here (small CPU model, 30 test sentences:
+  CER 0.425 with s = −1 against 0.413 without), so it is off by default.
 
 ### 3.6 Vocoder (`meiteilon/vocoder.py`)
 
