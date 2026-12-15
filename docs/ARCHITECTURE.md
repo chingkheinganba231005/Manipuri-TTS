@@ -814,6 +814,16 @@ so more steps may be needed.
   convincingly is part of the listening test.
 * **Only Meitei Mayek is spoken.** Latin- or Bengali-script words in the input
   are dropped (and reported), not transliterated.
+* **Words outside the tone lexicon get a guess.** Tone is lexical and
+  unwritten, so for a word the lexicon does not cover (about 9 % of test
+  syllables) the model can only infer it from spelling and context. A linear
+  probe on 54 k labelled syllables, trained on 80 % of the lexicon's words and
+  scored on the other 20 %, puts that ceiling low: AUC 0.61 from
+  MeiteiLon-BERT's features and 0.65 from a randomly initialized copy, which
+  keeps the spelling more literally. Pretraining makes the BERT know words it
+  has seen (that is how it helps the tone head) without making tone guessable
+  for new ones. Wider coverage has to come from more labelled speech or a
+  native speaker's lexicon (for example ManiTo, Devi & Das 2021).
 * **Pauses are found by loudness.** A silence must be 35 dB below the loud
   frames of its utterance, which suits studio recordings like Rasa. In noisy
   audio fewer pauses are found, and the alignment then relies on the

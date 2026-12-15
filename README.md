@@ -103,6 +103,7 @@ wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", breaks={0: "
 | `python -m meiteilon.tone.discover` | tone discovery: rebuilds the tone lexicon from an aligner |
 | `python -m meiteilon.text_pretrain` | pretrains MeiteiLon-BERT on Meitei Mayek text |
 | `python -m meiteilon.vocoder` | resynthesize recordings to check the vocoder |
+| `scripts/beng2mtei.py` | converts Bengali-script Manipuri text to Meitei Mayek (vocabulary and character model of native text resolve the ambiguous letters), and filters the result into pretraining text |
 | `scripts/audit_text.py` | review sheets for native speakers (parses, number words, loanwords) |
 | `scripts/prepare_bigvgan_finetune.py` | set up BigVGAN fine-tuning (recordings, then ground-truth-aligned mels) |
 | `scripts/prune_checkpoints.py` | keep only the newest BigVGAN checkpoints while it trains |
@@ -146,4 +147,6 @@ pytest -m "not slow"      # without the end-to-end pipeline test
 
 Rasa is released by AI4Bharat under CC-BY-4.0: credit AI4Bharat and the Rasa paper wherever models
 or audio trained on it are shared. MeiteiLon-BERT is also trained on Manipuri Wikipedia text
-(CC BY-SA). BigVGAN is by NVIDIA (MIT license). Tone names follow ManiTo (Devi and Das, ICON 2021).
+(CC BY-SA). `scripts/beng2mtei.py` was developed on the MWirelabs Meitei monolingual corpus (Bengali
+script, CC BY-SA 4.0). The speech recognizer used for intelligibility scores is AI4Bharat's
+IndicConformer for Manipuri (MIT license). BigVGAN is by NVIDIA (MIT license). Tone names follow ManiTo (Devi and Das, ICON 2021).
