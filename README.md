@@ -113,33 +113,35 @@ speaker, from every style, each 4 to 20 words long. The same code scores every s
 | AI4Bharat Indic-TTS FastPitch (Bengali script) | 0.124 | 0.307 | 2.38 | 3.08 | 0.359 | 324 |
 | AI4Bharat Indic Parler-TTS | 0.181 | 0.434 | 2.87 | 3.21 | 0.306 | 344 |
 | MeiteiLon, CPU demo model (4.8 M), step 10k of 150k | 0.163 | 0.482 | 2.56 | 3.13 | 0.584 | 269 |
-| **MeiteiLon, CPU demo model (4.8 M), step 16k of 150k** | **0.117** | 0.405 | 2.67 | 3.14 | **0.594** | **267** |
+| MeiteiLon, CPU demo model (4.8 M), step 16k of 150k | 0.117 | 0.405 | 2.67 | 3.14 | 0.594 | 267 |
 | MeiteiLon, same, step 16k, temperature 0.667 | 0.134 | 0.417 | 2.67 | 3.12 | 0.591 | 271 |
+| **MeiteiLon, CPU demo model (4.8 M), step 20k of 150k** | **0.098** | 0.386 | 2.70 | 3.16 | **0.647** | **247** |
 | k2-fsa OmniVoice (zero-shot, 2026) | running | | | | | |
 
-MeiteiLon samples with temperature 0.3 and guidance 1.5 unless the row says otherwise. The last
-MeiteiLon row is the setting an earlier rule of `calibrate --tune` chose. It is as natural (UTMOS
+MeiteiLon samples with temperature 0.3 and guidance 1.5 unless the row says otherwise (the tuner
+chose these at step 20k too). The temperature-0.667 row is the setting an earlier rule of
+`calibrate --tune` chose. It is as natural (UTMOS
 2.67) but less intelligible, so the tuner now keeps the lowest error rate unless another setting
 measurably sounds better ([docs](docs/ARCHITECTURE.md), section 3.8).
 
 What this says today:
 
-* **Intelligibility: MeiteiLon now has the lowest character error rate of all the systems.**
-  * CER 0.117, against 0.124 for FastPitch and 0.181 for Parler-TTS, after only 16,000 of the
+* **Intelligibility: MeiteiLon has the lowest character error rate of all the systems.**
+  * CER 0.098, against 0.124 for FastPitch and 0.181 for Parler-TTS, after only 20,000 of the
     planned 150,000 steps.
-  * Female voice: CER 0.105, against 0.152 (FastPitch) and 0.159 (Parler-TTS).
-  * Male voice: 0.130, between FastPitch (0.093) and Parler-TTS (0.205).
-  * Word errors (WER 0.405) are still above FastPitch's (0.307) and below Parler-TTS's (0.434).
-  * Between steps 10k and 16k the CER fell from 0.163 to 0.117, and it is still improving (next
-    table).
+  * Female voice: CER 0.088, against 0.152 (FastPitch) and 0.159 (Parler-TTS).
+  * Male voice: 0.108, between FastPitch (0.093) and Parler-TTS (0.205).
+  * Word errors (WER 0.386) are still above FastPitch's (0.307) and below Parler-TTS's (0.434).
+  * From step 10k to 16k to 20k the CER fell from 0.163 to 0.117 to 0.098, and it is still
+    improving (next table).
 * **Tone and intonation: MeiteiLon is the best, by a wide margin.**
-  * Its pitch contours correlate 0.59 with the real speaker's on the same sentence, against 0.36 and
+  * Its pitch contours correlate 0.65 with the real speaker's on the same sentence, against 0.36 and
     0.31 for the other systems.
-  * They are 57 to 77 cents closer.
+  * They are 77 to 97 cents closer.
   * This is the job of the tone lexicon and the syllable prosody model.
 * **Naturalness (UTMOS):**
-  * MeiteiLon is above FastPitch (2.67 against 2.38) and below Parler-TTS (2.87).
-  * On the female voice it is close to Parler-TTS (2.89 against 3.03).
+  * MeiteiLon is above FastPitch (2.70 against 2.38) and below Parler-TTS (2.87).
+  * Per voice: female 2.82 against Parler-TTS's 3.03, male 2.58 against 2.72.
   * OmniVoice scores about 4.2 on its first sentences, above the recordings themselves. That is the
     target for the full model and the quality classes.
 * **The vocoder is transparent:** CER 0.050 against 0.049, UTMOS 3.80 against 3.81, pitch
