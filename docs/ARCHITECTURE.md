@@ -467,7 +467,9 @@ synthesizes 40 validation sentences at each setting of a small grid
 (temperature 0.3, 0.5, 0.667, 0.8; guidance 0, 0.7, 1.5), scores them with
 the speech recognizer and with UTMOS, and keeps the lowest CER. It gives that
 up only for a setting within 0.01 of the lowest CER whose UTMOS is at least
-0.05 higher (`--tolerance`, `--utmos_margin`).
+0.05 higher (`--tolerance`, `--utmos_margin`) and higher by more than twice
+the standard error of the sentence-by-sentence differences. Every setting
+speaks the same sentences with the same seed, so the test is paired.
 
 An earlier rule took, among settings within 0.01 of the lowest CER, the one
 with the most noise. Noise was meant to buy natural detail. The benchmark
@@ -478,6 +480,14 @@ took 0.667. On the 40 benchmark sentences the two settings sounded the same
 intelligibility (CER 0.134 against 0.117). At step 10k, too, the lowest
 temperature had the lowest CER (0.146 against 0.153 on the tuning
 sentences). So naturalness is now measured, not assumed.
+
+The paired test was added after the margin alone failed once. Re-tuned with
+UTMOS, step 16k scored 2.832 at temperature 0.667 against 2.768 at 0.3 on 30
+validation sentences (CER 0.111 against 0.106), so the margin took 0.667
+again. On the benchmark sentences the same two settings differ by 0.006
+UTMOS, with a sentence-by-sentence standard deviation of 0.22; on 30
+sentences that gives a standard error of 0.04, so a gain of 0.064 is 1.6
+standard errors, within noise.
 
 `python -m meiteilon.calibrate --ckpt ... --data_dir ... [--tune]` writes all
 of it into the checkpoint (`meta["calibration"]`); synthesis and evaluation

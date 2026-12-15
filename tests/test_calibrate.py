@@ -53,6 +53,11 @@ def test_pick_setting_keeps_lowest_cer_unless_measurably_more_natural():
     assert pick_setting(scores, 0.0) == scores[0]
     no_mos = [{k: v for k, v in r.items() if k != "utmos"} for r in scores]
     assert pick_setting(no_mos, 0.01) == no_mos[0]            # without UTMOS: the lowest CER
+    # paired per-sentence scores: a mean gain of 0.1 that is mostly noise does not count
+    noisy = [dict(scores[0], utmos_each=[2.6, 2.6, 2.6, 2.6]), dict(scores[2], utmos_each=[3.3, 2.2, 3.0, 2.3])]
+    assert pick_setting(noisy, 0.01) == noisy[0]
+    steady = [dict(scores[0], utmos_each=[2.6, 2.5, 2.7, 2.6]), dict(scores[2], utmos_each=[2.71, 2.59, 2.8, 2.7])]
+    assert pick_setting(steady, 0.01) == steady[1]
     assert tuned_sampling({"calibration": {"dur_scale": 1.1, "temperature": 0.5, "guidance": 0.7}}) == \
         {"temperature": 0.5, "guidance": 0.7}
     assert tuned_sampling({"calibration": {"dur_scale": 1.1}}) == {} and tuned_sampling({}) == {}

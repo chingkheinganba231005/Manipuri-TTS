@@ -21,11 +21,16 @@ chosen too: validation sentences are synthesized at every temperature (and,
 for a model trained with condition dropout, every guidance strength) of a
 small grid, transcribed by the Manipuri speech recognizer and scored by
 UTMOS, and the setting with the lowest character error rate is kept, unless
-another within --tolerance of its CER sounds measurably more natural (UTMOS
-higher by --utmos_margin or more); then the most natural of those. Noise is
-not assumed to sound better: on the small CPU model it did not (benchmark
-UTMOS 2.67 at temperature 0.3 and at 0.667) while it cost intelligibility
-(CER 0.117 against 0.134). A low temperature makes an undertrained decoder
+another within --tolerance of its CER sounds measurably more natural: its UTMOS
+is higher by --utmos_margin or more, and by more than twice the standard error
+of the sentence-by-sentence differences (the same sentences and seed are used
+for every setting, so the comparison is paired). Then the most natural of
+those wins. Noise is not assumed to sound better: on the small CPU model it
+did not (benchmark UTMOS 2.67 at temperature 0.3 and at 0.667) while it cost
+intelligibility (CER 0.117 against 0.134). The paired test is needed because
+UTMOS differences between sampling settings are small: on 30 validation
+sentences temperature 0.667 scored 0.064 higher, 1.6 standard errors, and on
+the 40 benchmark sentences the gain was 0.006. A low temperature makes an undertrained decoder
 far more intelligible, a well-trained one much less so, which is why the
 choice is made per checkpoint. For a model trained with quality classes
 (model.quality_bins) the same sentences are then spoken as "unknown" and as
@@ -175,14 +180,28 @@ def tuned_sampling(meta: dict) -> dict:
     return out
 
 
+def utmos_gain_is_real(r: dict, best: dict, margin: float, n_se: float = 2.0) -> bool:
+    """Is r's UTMOS higher than best's by `margin` or more, and (when both carry per-sentence scores of
+    the same sentences) by more than `n_se` standard errors of the paired differences?"""
+    gain = r["utmos"] - best["utmos"]
+    if gain < margin:
+        return False
+    a, b = r.get("utmos_each"), best.get("utmos_each")
+    if not a or not b or len(a) != len(b) or len(a) < 2:
+        return True
+    d = np.asarray(a, dtype=float) - np.asarray(b, dtype=float)
+    return bool(d.mean() > n_se * d.std(ddof=1) / np.sqrt(len(d)))
+
+
 def pick_setting(scores: list[dict], tolerance: float, utmos_margin: float = 0.05) -> dict:
-    """Lowest CER, unless a setting within `tolerance` of it has a UTMOS at least `utmos_margin` higher:
-    then the most natural of those. Without UTMOS scores, the lowest CER (ties: least guidance)."""
+    """Lowest CER, unless a setting within `tolerance` of it sounds measurably more natural
+    (`utmos_gain_is_real`): then the most natural of those. Without UTMOS scores, the lowest CER
+    (ties: least guidance)."""
     best = min(scores, key=lambda r: (r["cer"], r["guidance"], r["temperature"]))
     if best.get("utmos") is None:
         return best
     better = [r for r in scores if r["cer"] <= best["cer"] + tolerance
-              and r.get("utmos") is not None and r["utmos"] >= best["utmos"] + utmos_margin]
+              and r.get("utmos") is not None and utmos_gain_is_real(r, best, utmos_margin)]
     return max(better, key=lambda r: (r["utmos"], -r["cer"])) if better else best
 
 
@@ -233,7 +252,8 @@ def tune(ckpt: Path, rows: list[dict], temperatures, guidances, device, asr_sour
                 wav, sr = tts(r["text"], speaker=r["speaker"], style=r["style"], temperature=t, guidance=w, seed=1234)
                 counts.append(error_counts(r["text"], asr.transcribe(wav, sr)))
                 mos.append(utmos(to16k(wav, sr)))
-            res = {"temperature": t, "guidance": w, **pooled(counts), "utmos": float(np.mean(mos))}
+            res = {"temperature": t, "guidance": w, **pooled(counts), "utmos": float(np.mean(mos)),
+                   "utmos_each": [round(float(m), 4) for m in mos]}
             print(f"[tune] temperature {t} guidance {w}: CER {res['cer']:.4f} WER {res['wer']:.4f} "
                   f"UTMOS {res['utmos']:.3f}", flush=True)
             scores.append(res)
