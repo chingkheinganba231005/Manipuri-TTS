@@ -52,7 +52,7 @@ vocoder fine-tuning and a listening test, and the run resumes after a disconnect
 Local or another GPU machine (Python 3.10 or newer):
 
 ```bash
-pip install -e .            # add [world] for the WORLD F0 trackers, [dev] for the tests
+pip install -e .            # add [world] for the WORLD F0 trackers, [asr] for the ASR check, [dev] for the tests
 
 # 1. data: accept the dataset terms on Hugging Face once, then
 export HF_TOKEN=hf_...      # a read token
@@ -89,7 +89,8 @@ wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", breaks={0: "
 
 | | |
 |---|---|
-| `python -m meiteilon.evaluate` | objective metrics on the test split (F0, voicing, mel distortion, contour error, tone accuracy with `--tone_model assets/tone_model.pkl`, pauses between words) |
+| `python -m meiteilon.evaluate` | objective metrics on the test split (F0, voicing, mel distortion, contour error, tone accuracy with `--tone_model assets/tone_model.pkl`, pauses between words, intelligibility with `--asr`) |
+| `python -m meiteilon.asr` | intelligibility: character and word error rates of a Manipuri speech recognizer (AI4Bharat IndicConformer, ONNX; `pip install -e .[asr]`) on any folder of wavs or on the recordings |
 | `python -m meiteilon.tone.discover` | tone discovery: rebuilds the tone lexicon from an aligner |
 | `python -m meiteilon.text_pretrain` | pretrains MeiteiLon-BERT on Meitei Mayek text |
 | `python -m meiteilon.vocoder` | resynthesize recordings to check the vocoder |
@@ -107,7 +108,7 @@ meiteilon/
   data/         Rasa preparation, dataset and batching
   model/        encoder, text BERT, alignment, phrasing, syllable prosody, flow-matching decoder
   tone/         pitch features, tone discovery, tone lexicon
-  train.py  synthesize.py  evaluate.py  vocoder.py  config.py  audio.py  utils.py
+  train.py  synthesize.py  evaluate.py  asr.py  vocoder.py  config.py  audio.py  utils.py
 assets/         tone lexicon (+ review sheet, report, classifier), MeiteiLon-BERT
 configs/        final (the one run), B_parser (baseline), A/B_nophrase/C/D ablations, E_full, aligner_cpu, debug_tiny
 scripts/        text audit, vocoder fine-tuning, export, listening test

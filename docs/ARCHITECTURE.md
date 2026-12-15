@@ -645,6 +645,19 @@ Objective (`meiteilon.evaluate`, test split, 300 sentences):
   alignment): class accuracy, pause precision, recall and F1, pause rates and
   the confusion matrix. Measured on durations, so a model without phrasing is
   scored the same way;
+* **intelligibility** (`--asr`, any mode; `meiteilon.asr` for any folder of
+  wavs): a Manipuri speech recognizer transcribes the output and the
+  transcript is scored against the input text as character and word error
+  rates (CER, WER), as TTS papers do with Whisper for English. The recognizer
+  is AI4Bharat's IndicConformer for Manipuri (hybrid CTC/RNNT large, MIT
+  licence) in its ONNX export, which writes Meitei Mayek and runs on a CPU.
+  Both sides go through the project's normalizer, and the two spellings of
+  the I coda (ꯢ and ꯏ) are folded together. CER ignores spaces, because writers
+  split suffixes and compounds differently; WER does not, so it runs higher.
+  On 60 test sentences (2 to 8 s, every speaker and style) the recordings
+  score **CER 4.4 %** (WER 19.4 %) and their BigVGAN resynthesis **4.6 %**
+  (19.6 %): the vocoder costs almost nothing, so the gap between a model and
+  4.6 % is the acoustic model's;
 * `--system recording`: the recordings through the vocoder, the ceiling.
 
 Subjective: a blind MOS test (`scripts/mos_kit.py`) with native listeners,

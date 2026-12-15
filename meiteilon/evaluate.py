@@ -36,6 +36,11 @@ Metrics (free)
                                 trained without phrasing are scored the same way. The recording's
                                 classes come from each model's own alignment: pause_rate_ref
                                 should agree across well-trained systems.
+ASR (--asr, any mode; needs `pip install -e .[asr]`)
+  cer, wer                      character and word error rates of a Manipuri speech recognizer's
+                                transcript of the output audio against the text (meiteilon.asr),
+                                pooled over all utterances in metrics.json ("asr"). Score
+                                --system recording too: its rates are the floor.
 """
 
 from __future__ import annotations
@@ -143,6 +148,8 @@ def main() -> None:
     ap.add_argument("--temperature", type=float, default=0.667)
     ap.add_argument("--prosody_temperature", type=float, default=0.8)
     ap.add_argument("--save_wavs", action="store_true")
+    ap.add_argument("--asr", nargs="?", const="default", default=None,
+                    help="also score intelligibility with the Manipuri ASR (optionally its repository or folder)")
     ap.add_argument("--seed", type=int, default=1234)
     ap.add_argument("--device", default=None)
     args = ap.parse_args()
@@ -157,6 +164,10 @@ def main() -> None:
     frame_rate = mel_cfg.frame_rate
     voc = Vocoder(args.vocoder, args.vocoder_generator, device=device)
     clf = ToneClassifier.load(args.tone_model) if args.tone_model else None
+    asr, asr_counts = None, []
+    if args.asr:
+        from .asr import ASR_REPO, ManipuriASR, error_counts, pooled
+        asr = ManipuriASR(ASR_REPO if args.asr == "default" else args.asr)
     n_points = clf.n_points if clf else cfg.model.n_points
     use_syllables = meta["tokenizer"] == "parser" and args.mode == "tf"
     f0_method = meta.get("f0_method", "harvest")  # the tracker the training data used
@@ -199,6 +210,12 @@ def main() -> None:
         f0_ref = np.load(Path(args.data_dir) / r["f0"])
         m = {"id": r["id"], "speaker": r["speaker"], "style": r["style"], "frames_ref": int(len(f0_ref)),
              "frames_syn": int(log_mel.shape[1])}
+        if asr is not None:
+            hyp = asr.transcribe(wav, mel_cfg.sample_rate)
+            counts = error_counts(r["text"], hyp)
+            asr_counts.append(counts)
+            m.update({"asr_text": hyp, "cer": counts["char_errors"] / max(1, counts["chars"]),
+                      "wer": counts["word_errors"] / max(1, counts["words"])})
         if args.mode == "tf":
             m.update(f0_metrics(f0_syn, f0_ref))
             # Spectral distance of the output audio (vocoder included), so that every
@@ -269,12 +286,16 @@ def main() -> None:
     keys = (["f0_rmse_cents", "f0_corr", "vuv_error", "mcd_mel", "logmel_l1", "contour_rmse_st", "tone_acc"]
             if args.mode == "tf" else ["duration_ratio", "f0_mean_diff_st", "f0_range_ratio", "pause_rate_ref",
                                        "pause_rate_syn"])
+    if asr is not None:
+        keys = keys + ["cer", "wer"]
     summary = {"system": args.system, "mode": args.mode, "ckpt": str(args.ckpt), "split": args.split,
                "n_utts": len(rows), "vocoder": voc.source, "overall": aggregate(rows, keys),
                "by_speaker": {s: aggregate([r for r in rows if r["speaker"] == s], keys)
                               for s in sorted({r["speaker"] for r in rows})},
                "by_style": {s: aggregate([r for r in rows if r["style"] == s], keys)
                             for s in sorted({r["style"] for r in rows})}}
+    if asr is not None:
+        summary["asr"] = {**pooled(asr_counts), "model": asr.source}
     for key in ("neutral", "emotional"):
         if tone_hits[f"{key}_n"]:
             summary[f"tone_acc_{key}_pooled"] = tone_hits[f"{key}_hits"] / tone_hits[f"{key}_n"]
