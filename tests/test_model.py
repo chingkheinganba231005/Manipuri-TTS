@@ -39,6 +39,7 @@ def make_batch(tokenizer, n_mels=20, tones=False, seed=0):
     dict(prosody="regression"),                                    # C
     dict(prosody="regression", n_tones=2),                         # D
     dict(prosody="flow", n_tones=2),                               # E
+    dict(prosody="flow", n_tones=2, w_dur_syl=1.0),                # E with the syllable duration loss
 ])
 def test_forward_backward_and_synthesis(variant):
     torch.manual_seed(0)
@@ -53,6 +54,7 @@ def test_forward_backward_and_synthesis(variant):
         assert "prosody" in losses
     if cfg.n_tones:
         assert "tone" in losses
+    assert ("dur_syl" in losses) == (cfg.w_dur_syl > 0)
     losses["total"].backward()
     n_grad = sum(p.grad is not None and p.grad.abs().sum() > 0 for p in model.parameters())
     assert n_grad > 0
@@ -65,6 +67,23 @@ def test_forward_backward_and_synthesis(variant):
     assert out["mel"].shape[0] == 3 and out["mel"].shape[1] == cfg.n_mels
     assert torch.isfinite(out["mel"]).all()
     assert out["mel"].shape[2] == int(out["y_lengths"].max())
+
+
+def test_syllable_duration_loss_scores_syllable_totals():
+    from meiteilon.model.acoustic import syllable_duration_loss
+    syl = torch.tensor([[-1, 0, 0, 1, 1, -1, 2, -1]])          # bos, two 2-token syllables, a break, one more, eos
+    mask = torch.ones_like(syl, dtype=torch.bool)
+    dur = torch.tensor([[3.0, 2.0, 8.0, 5.0, 5.0, 20.0, 6.0, 4.0]])
+    # the split inside a syllable does not matter, only its total (breaks and specials are left out)
+    swapped = torch.tensor([[1.0, 8.0, 2.0, 1.0, 9.0, 1.0, 6.0, 1.0]])
+    assert syllable_duration_loss(torch.log(swapped), dur, syl, mask).item() < 1e-6
+    # every syllable twice as long: error log(2)^2
+    loss = syllable_duration_loss(torch.log(dur * 2), dur, syl, mask)
+    assert abs(loss.item() - torch.log(torch.tensor(2.0)).item() ** 2) < 1e-4
+    # padding is ignored
+    mask[0, 6:] = False
+    wrong_pad = dur.clone(); wrong_pad[0, 6] = 100.0
+    assert syllable_duration_loss(torch.log(wrong_pad), dur, syl, mask).item() < 1e-6
 
 
 def test_contour_sampling_and_rendering_roundtrip():

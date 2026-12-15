@@ -190,6 +190,26 @@ learned with the model, so no external aligner, lexicon or phone set is
 needed. The duration predictor (two convolutions) learns the log durations
 from MAS without gradients flowing back into the encoder.
 
+**Syllable totals** (`model.w_dur_syl`, 1.0 in `final.yaml`). The token loss
+scores the onset and the vowel of a syllable separately, and the alignment
+does not split every syllable the same way: in a native -ra- form such as
+ꯂꯩꯔꯕ or ꯇꯧꯔꯕ the tapped ꯔ and its vowel share about 160 ms in the
+recordings, sometimes mostly on the ꯔ, sometimes mostly on the vowel. The
+typical length of each part then adds up to too short a syllable: the step-20k
+demo model gives these syllables 84 ms, the length of a loanword's ꯔ
+(section 9), and a native speaker hears the vowel. A second term therefore
+matches each syllable's total, squared log error of the summed predicted
+against the summed aligned frames. Tested by retraining the predictor alone
+on the demo model's inputs (which do not depend on it) from 5,600
+recordings, with 500 random recordings and half of those with ꯩ/ꯧ + ꯔ held
+out: the syllable error on the random ones fell from 0.216 to 0.209 (the
+demo's own predictor: 0.210), the ꯩ/ꯧ "ra" rose from 101 to 119 ms, and a
+loanword's ꯔ stayed short (86 ms against the recordings' 85). The token error
+rose a little (0.380 to 0.390): the split inside a syllable, which the
+alignment does not fix reliably anyway. The term closes about a third of the
+gap; the rest is left to the larger model. A larger predictor (five residual
+convolutions, 1.7 M parameters) only overfitted these recordings.
+
 **Pauses go to spaces.** Left alone, MAS can settle into a wrong but stable
 state: the vowels next to a pause take the silence, their μ drifts towards
 silence, and the space tokens never learn to be silent. On the synthetic corpus
@@ -408,12 +428,13 @@ durations and contours so that mel and audio stay aligned sample for sample.
 ### 3.7 Losses
 
 ```
-L = L_dur + L_prior + L_cfm + L_break + L_prosody + 0.3 · L_tone
+L = L_dur + L_dur_syl + L_prior + L_cfm + L_break + L_prosody + 0.3 · L_tone
 ```
 
 | term | what |
 |---|---|
 | `L_dur` | MSE of log durations against MAS |
+| `L_dur_syl` | MSE of log syllable durations (summed over the syllable's tokens) against MAS; `final.yaml` only |
 | `L_prior` | Gaussian negative log-likelihood of the mel under the aligned μ |
 | `L_cfm` | flow-matching velocity MSE of the mel decoder |
 | `L_break` | cross-entropy of the gap class at every space and punctuation mark (classes from the alignment) |
@@ -987,8 +1008,16 @@ so more steps may be needed.
   non-initial ꯔ, the aligned and predicted medians correlate at 0.70.
   On loanwords that occur nowhere in the training text, not even inside a
   longer word, the model predicts 11 to 32 ms after ꯔ and ꯁ (ꯁꯨꯄꯔꯃꯥꯔꯀꯦꯠ,
-  ꯄꯔꯐꯦꯛꯠ, ꯒꯦꯁꯇꯍꯥꯎꯁ, ꯄꯣꯁꯇꯃꯥꯁꯇꯔ). So no parser rule was added. A rule would also remove the short vowel some native forms keep
-  (ꯂꯩꯔꯕ 32 ms, ꯇꯧꯔꯕ 27 ms, against 11 ms in ꯁꯔꯀꯥꯔꯅ). It would also change
+  ꯄꯔꯐꯦꯛꯠ, ꯒꯦꯁꯇꯍꯥꯎꯁ, ꯄꯣꯁꯇꯃꯥꯁꯇꯔ). So no parser rule was added.
+
+  A rule would also be wrong for native forms. A native speaker hears the
+  vowel after ꯩ (ꯂꯩꯔꯕ is "lei-ra-ba"; no loanword sounds like "leir") and
+  accepts both forms after ꯥ, ꯣ and ꯨ. The recordings agree once the ꯔ and
+  its vowel are timed together, because the border between a tapped ꯔ and a
+  short vowel is not sharp: in the -ra-ba and -ra-ga forms after ꯩ and ꯧ the
+  pair lasts 160 ms (233 cases), a full syllable, against 64 to 96 ms after
+  ꯥ, ꯣ and ꯨ. The model shortens exactly these (84 ms at step 20k), which
+  led to the syllable-total term of section 3.2. A rule would also change
   the token sequences, so the tone lexicon, MeiteiLon-BERT and every
   measurement above would have to be redone. Other letters behave
   differently (ꯊ after a coda keeps its vowel: 85 ms over 81 cases), so the

@@ -91,6 +91,29 @@ class DurationPredictor(nn.Module):
         return self.out(x).squeeze(-1) * x_mask
 
 
+def syllable_duration_loss(logw: torch.Tensor, durations: torch.Tensor, syl_idx: torch.Tensor,
+                           x_mask: torch.Tensor, eps: float = 1e-4) -> torch.Tensor:
+    """Squared log error of every syllable's total duration, predicted against aligned.
+
+    The token loss scores the onset and the vowel separately. Where the alignment
+    splits a syllable between them inconsistently (a tapped R and a short vowel),
+    the typical length of each part adds up to too short a syllable; matching the
+    sum fixes the total and leaves the split to the token loss. Tokens outside
+    syllables (breaks, specials: syl_idx -1) are left out."""
+    valid = x_mask & (syl_idx >= 0)
+    if not bool(valid.any()):
+        return logw.sum() * 0.0
+    S = int(syl_idx.max()) + 1
+    idx = torch.where(valid, syl_idx, torch.full_like(syl_idx, S))
+    zeros = torch.zeros(logw.shape[0], S + 1, device=logw.device, dtype=torch.float32)
+    pred = zeros.scatter_add(1, idx, torch.exp(logw.float()) * valid)
+    tgt = zeros.scatter_add(1, idx, durations.float() * valid)
+    n = zeros.scatter_add(1, idx, valid.float())
+    ok = (n[:, :S] > 0) & (tgt[:, :S] > 0)
+    err = torch.log(pred[:, :S] + eps) - torch.log(tgt[:, :S] + eps)
+    return (err ** 2)[ok].mean()
+
+
 # Voicing classes of the parser symbols, for the voicing guide of the alignment.
 VOICELESS_OBSTRUENTS = ("K", "KH", "P", "PH", "T", "TH", "CH", "S")
 _VOICING_CLASS = torch.tensor([1 if s in VOICELESS_OBSTRUENTS else 2 if s in cs.VOWEL_SYMBOLS else 0
@@ -254,6 +277,8 @@ class MeiteiLonModel(nn.Module):
         logw_target = torch.log(durations + 1e-8) * x_mask
         logw = self.duration(h.detach() + e, x_mask, g.detach())
         losses["dur"] = ((logw - logw_target) ** 2).sum() / x_mask.sum()
+        if cfg.w_dur_syl > 0:
+            losses["dur_syl"] = syllable_duration_loss(logw, durations, tok["syl_idx"], x_mask)
         hp = h + e                                          # phrase-aware token states
 
         attn_t = attn.transpose(1, 2).to(h.dtype)          # [B, T, N]
@@ -277,7 +302,8 @@ class MeiteiLonModel(nn.Module):
         c = self._frame_condition(h_y, f0_frames)
         losses["cfm"] = self.decoder.loss(y, y_mask, mu_y, c, self.decoder_cond(g, batch.get("quality")))
 
-        total = (cfg.w_dur * losses["dur"] + cfg.w_prior * losses["prior"] + cfg.w_cfm * losses["cfm"]
+        total = (cfg.w_dur * losses["dur"] + cfg.w_dur_syl * losses.get("dur_syl", 0.0)
+                 + cfg.w_prior * losses["prior"] + cfg.w_cfm * losses["cfm"]
                  + cfg.w_prosody * losses.get("prosody", 0.0) + cfg.w_tone * losses.get("tone", 0.0)
                  + cfg.w_break * losses.get("break", 0.0))
         losses["total"] = total

@@ -88,7 +88,7 @@ references. [docs/REVIEW_v2.md](docs/REVIEW_v2.md) has what changed from the v2 
 * **Tested:**
   * Every stage runs end to end on a small synthetic corpus with the Rasa layout
     (`tests/fake_rasa.py`).
-  * 148 tests pass in under a minute on a CPU.
+  * 158 tests pass in under three minutes on a CPU.
 * **Shown to work on real data at small scale:**
   * A model with the same recipe at a ninth of the size (4.8 M parameters) is training on the real
     corpus on a 4-core CPU.
@@ -309,6 +309,15 @@ All of this was measured on the real corpus. The details and numbers are in
     heard, without the vowel like a loanword or with it like a native word.
   * So the parser keeps the vowel token. A rule that deletes it would also delete it in native forms
     such as ꯂꯩꯔꯕ, and the tone lexicon and MeiteiLon-BERT would have to be rebuilt.
+* **The model said those native "ra" syllables too short; the final recipe now scores whole
+  syllables** (sections 3.2 and 9).
+  * Timed together, the ꯔ and its vowel in ꯂꯩꯔꯕ, ꯇꯧꯔꯕ and similar forms last 160 ms in the
+    recordings, a full syllable. The demo model gave them 84 ms, the length of a loanword's ꯔ.
+  * The duration predictor scored the ꯔ and the vowel separately, and the alignment splits them
+    inconsistently, so their typical lengths added up short.
+  * An extra loss on each syllable's total (`model.w_dur_syl`) lowered the syllable timing error on
+    held-out recordings (0.216 to 0.209) and lengthened these syllables from 101 to 119 ms, while
+    loanwords kept their short ꯔ. It is on in `configs/final.yaml`.
 * **Recording quality varies within the corpus** (section 3.5).
   * The UTMOS of training clips has a standard deviation of 0.27, even within one speaker and style.
   * The quality classes are built on this.
@@ -351,7 +360,8 @@ pytest -m "not slow"      # without the end-to-end pipeline test
 * Loanwords and names where the inherent vowel is not pronounced. ꯃꯅꯤꯄꯨꯔ is parsed `ma.ni.pu.ra`,
   and the model says the last vowel in 18 ms, as speakers do (21 ms). Writing Apun (ꯃꯅꯤꯄꯨꯔ꯭)
   removes the vowel outright. Reviewed so far: after ꯩ the vowel is said (ꯂꯩꯔꯕ); after ꯥ, ꯣ
-  or ꯨ both forms are heard. Listening to the model on such words is still to do.
+  or ꯨ both forms are heard. Listening to the final model on words like ꯂꯩꯔꯕ and ꯇꯧꯔꯕ is still
+  to do.
 * The tone lexicon ([`assets/tone_lexicon.tsv`](assets/tone_lexicon.tsv)):
   * Does each word's pattern of LEVEL and FALL match how it is said?
   * Some spellings stand for two words of different tone. For example, ꯃꯤ is "man" with a falling

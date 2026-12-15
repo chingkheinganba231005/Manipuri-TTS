@@ -46,6 +46,7 @@ class ModelConfig:
                                        # recordings (data_dir/quality.json, meiteilon.data.quality); 0 = off
     quality_drop: float = 0.2          # share of utterances trained with the class "unknown"
     w_dur: float = 1.0
+    w_dur_syl: float = 0.0             # > 0: also match each syllable's total duration (squared log error)
     w_prior: float = 1.0
     w_cfm: float = 1.0
     w_prosody: float = 1.0

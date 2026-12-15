@@ -15,6 +15,8 @@ model:
   quality_bins: 5          # decoder conditioned on the recording's quality class (data_dir/quality.json from
                            # python -m meiteilon.data.quality; without it every utterance is "unknown");
                            # calibrate --tune picks the class to speak in
+  w_dur_syl: 1.0           # the duration predictor also matches each syllable's total length
+                           # (docs/ARCHITECTURE.md, section 3.2)
 train:
   out_dir: runs/final
   init_from: null
