@@ -1,0 +1,53 @@
+# Benchmark: Manipuri text-to-speech systems on the same sentences
+
+40 sentences from the Rasa Manipuri **test** split (`rasa40.json`), 20 per speaker (F, M), 4 to 20
+words (10.5 on average), every recording style: Wikipedia, news, books, conversation, proper
+names, voice-assistant and app prompts, and the six emotions. Each item has the Meitei Mayek text, a
+Bengali-script spelling of it (`text_beng`, for systems that only read that script; made with
+`scripts/beng2mtei.py to-beng`) and the path of its recording. MeiteiLon never trains on the test split.
+
+## Metrics (`python -m meiteilon.benchmark`)
+
+| metric | what it measures | how |
+|---|---|---|
+| CER, WER ↓ | intelligibility | AI4Bharat IndicConformer (Manipuri, MIT) transcribes the audio; character and word error rates against the Meitei Mayek text, pooled over the 40 sentences (CER ignores spaces) |
+| UTMOS ↑ | naturalness (predicted MOS, 1 to 5) | UTMOS22 strong learner (`balacoon/utmos`, MIT) |
+| DNSMOS ↑ | audio quality (overall, 1 to 5) | Microsoft DNSMOS P.835 (`sig_bak_ovr.onnx`, MIT) |
+| pitch corr ↑, pitch RMSE (cents) ↓ | pitch contour, the carrier of tone, against the recording of the same sentence | Praat F0 in the speaker's range on both; DTW on MFCCs aligns them; on frames voiced in both, log-F0 with each contour's mean removed (so a different voice or key is not penalized): correlation and RMSE |
+| time / recording | speaking rate | total duration over the recordings' |
+
+The recordings themselves are scored as the ceiling (their pitch match would be perfect, so it is left
+empty). Every system is scored by the same code, on CPU, in one run.
+
+## Systems
+
+| system | input | voices | licence | runner |
+|---|---|---|---|---|
+| **MeiteiLon TTS** (this repository) | Meitei Mayek | the two Rasa speakers (trained on them) | this repository | `python -m meiteilon.benchmark synth` |
+| AI4Bharat Indic Parler-TTS | Meitei Mayek | AI4Bharat's recommended Manipuri speakers, Laishram (F) and Ranjit (M), by text description | Apache-2.0 | `baselines/indic_parler_onnx.py` (ONNX export, upstream sampling) |
+| AI4Bharat Indic-TTS FastPitch + HiFi-GAN | Bengali script | its own female and male (IndicTTS data) | MIT | `baselines/indictts_fastpitch.py` |
+| k2-fsa OmniVoice (2026, zero-shot, 600+ languages) | Meitei Mayek or Bengali script, whichever it reads better (`--script`; checked on two sentences) | cloned from one training recording of each Rasa speaker (`omnivoice_refs.json`) | code Apache-2.0, model CC-BY-NC-4.0 | `baselines/omnivoice_clone.py` |
+
+Not included: IITM SPRING Lab's FastSpeech2 for Manipuri (Bengali script). Its text frontend sends
+every word outside its 16,725-word pronunciation dictionary through the Indic unified parser, which
+could not be installed where this benchmark was run; a runner can be added the same way.
+
+Things that favour one system or another, worth stating in a paper:
+
+* Parler-TTS was trained on data that includes Rasa, possibly these very sentences.
+* OmniVoice hears 7 s of the target speaker before each sentence; MeiteiLon learned the same speakers in training.
+* FastPitch speaks other voices than the recordings (the pitch match removes each contour's mean and
+  compares only its shape) and reads a machine conversion to Bengali script (75 % of the words from a
+  lexicon built from Rasa's parallel spellings, the rest by rule), which can cost it some CER.
+
+## Reproduce
+
+```bash
+# MeiteiLon (any checkpoint; calibration and tuned sampling come from the checkpoint)
+python -m meiteilon.benchmark synth --ckpt runs/final/best_asr.pt --out bench/meiteilon
+# score any set of folders of <id>.wav, add them to the stored results and print the table
+python -m meiteilon.benchmark score meiteilon=bench/meiteilon --data_dir data/rasa_mni \
+    --merge benchmark/results.json --out bench/results.json
+```
+
+`results.json` holds every system's summary and per-sentence rows (transcript, error counts, scores).
