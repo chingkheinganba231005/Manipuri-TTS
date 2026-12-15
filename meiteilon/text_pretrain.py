@@ -18,6 +18,8 @@ softmax cheap on a CPU).
 from __future__ import annotations
 
 import argparse
+import ctypes
+import gc
 import json
 import math
 import random
@@ -226,6 +228,15 @@ def evaluate(model, chunks, vocab, args, n_symbols, mask_id) -> dict:
             "word_loss": loss_w / max(wm_n + wu_n, 1)}
 
 
+def release_memory() -> None:
+    """Hand the heap that corpus preparation freed back to the system (glibc keeps it otherwise)."""
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):  # not glibc
+        pass
+
+
 def lr_at(step: int, args) -> float:
     if step < args.warmup:
         return args.lr * (step + 1) / args.warmup
@@ -240,6 +251,9 @@ def main() -> None:
     ap.add_argument("--exclude", nargs="*", default=[], help="manifests whose sentences must not be seen (val, test)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--init", default=None, help="continue from this checkpoint (keeps its word list)")
+    ap.add_argument("--start_step", type=int, default=0,
+                    help="with --init of a stopped run's last.pt and the same arguments: carry on its learning-rate "
+                         "schedule and data order from this step")
     ap.add_argument("--n_words", type=int, default=8000)
     ap.add_argument("--max_tokens", type=int, default=256)
     ap.add_argument("--min_words", type=int, default=3)
@@ -283,6 +297,7 @@ def main() -> None:
              "word_types": len(counts), "vocab": len(words), "vocab_coverage": round(covered, 4),
              "excluded_sentences": len(exclude), "drops": dict(drops), "prep_s": round(time.time() - t0, 1)}
     print(json.dumps(stats, ensure_ascii=False), flush=True)
+    release_memory()
 
     n_symbols = len(PARSER_SYMBOLS)
     arch = init["arch"] if init else {"n_symbols": n_symbols, "n_roles": len(ROLES), "n_words": len(words),
@@ -297,10 +312,12 @@ def main() -> None:
 
     rng = np.random.default_rng(args.seed)
     batches = iter(LengthBatcher(train, args.batch_tokens, args.seed))
+    for _ in range(args.start_step):
+        next(batches)
     log = open(out / "log.jsonl", "a", encoding="utf-8")
     best = None
     t0 = time.time()
-    for step in range(args.steps):
+    for step in range(args.start_step, args.steps):
         for g in opt.param_groups:
             g["lr"] = lr_at(step, args)
         tok, x_mask, sym_t, word_t = make_batch(next(batches), vocab, rng, args.mask_p, n_symbols, mask_id)
@@ -317,7 +334,7 @@ def main() -> None:
         opt.step()
         if (step + 1) % 100 == 0:
             rec = {"step": step + 1, "loss_sym": round(loss_s.item(), 4), "loss_word": round(loss_w.item(), 4),
-                   "lr": round(lr_at(step, args), 7), "s_per_step": round((time.time() - t0) / (step + 1), 3)}
+                   "lr": round(lr_at(step, args), 7), "s_per_step": round((time.time() - t0) / (step + 1 - args.start_step), 3)}
             print(json.dumps(rec), flush=True)
             log.write(json.dumps(rec) + "\n")
             log.flush()
