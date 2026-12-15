@@ -47,6 +47,7 @@ from ..model.phrasing import syllable_phrase_final
 from ..model.prosody import mean_over_spans, rhyme_spans, sample_contour, syllable_masks
 from ..utils import default_device, load_model
 from .features import FEATURE_NAMES, SEMITONES_PER_LOG, ToneClassifier, coda_class, contour_features, phrase_index
+from .lexical import discover_lexical, onset_class
 
 EMOTION_KEYS = ("ANGER", "ANGRY", "HAPPY", "SAD", "FEAR", "DISGUST", "SURPRISE")
 
@@ -152,6 +153,7 @@ def collect(model, meta: dict, data_dir: str, splits: list[str], device, batch_f
                     cols["rhyme"].append("+".join(s.rhyme))
                     cols["nucleus"].append(s.rhyme[0] if s.rhyme else "")
                     cols["coda"].append(coda_class(s.rhyme))
+                    cols["onset"].append("+".join(s.onset))
                     cols["pos"].append(SYLPOS[1 if s.n_in_word == 1 else 2 if s.index_in_word == 0 else
                                               4 if s.index_in_word == s.n_in_word - 1 else 3])
                     cols["index_in_word"].append(s.index_in_word)
@@ -212,6 +214,25 @@ def label_names(k: int) -> list[str]:
 # ---------------------------------------------------------------------------------
 # 6: checks
 # ---------------------------------------------------------------------------------
+
+def lexical_classes(data: dict, fit_sel: np.ndarray, args) -> tuple[dict, int]:
+    """Classes of (word, syllable) pairs from their repeated pitch (meiteilon.tone.lexical)."""
+    n_syl = np.array([data["utts"][u]["n_syllables"] for u in data["utt"]])
+    quarter = np.minimum((data["syl"] * 4) // np.maximum(n_syl, 1), 3)
+    factors = {"speaker": data["speaker"], "style": np.array([data["utts"][u]["style"] for u in data["utt"]]),
+               "nucleus": data["nucleus"], "coda": data["coda"],
+               "onset": np.array([onset_class(o) for o in data["onset"]]),
+               "position": data["pos"], "quarter": quarter}
+    keys = list(zip(data["word"].tolist(), data["index_in_word"].tolist()))
+    ks = list(range(2, args.k_max + 1)) if args.choose_k else [args.k]
+    feature_sets = None
+    if args.features:
+        feature_sets = [tuple(f.strip() for f in args.features.split(",") if f.strip())]
+    kw = {"feature_sets": feature_sets} if feature_sets else {}
+    lex = discover_lexical(data["feats"], fit_sel, keys, factors, ks, args.min_count, args.seed,
+                           args.split_reps, **kw)
+    return lex, lex["chosen"]["k"]
+
 
 def lexical_consistency(keys: list, labels: np.ndarray, min_count: int) -> tuple[float, int]:
     """Weighted mean share of the majority label among repeated (word, syllable) keys."""
@@ -280,7 +301,8 @@ def write_report(path_md: Path, rep: dict, names: list[str]) -> None:
           f"Silences of {pz['min_ms']:.0f} ms or more in the recordings: {pz['pause_frames']} frames, "
           f"{pz['on_boundaries']:.1%} of them aligned to a space, a punctuation mark or a sentence edge. "
           "Well below 100 % means pauses inside words or transcripts that do not match the audio.", ""]
-    L += ["## Number of classes (BIC, lower is better)", "", "| K | BIC |", "|---|---|"]
+    L += ["## Single-syllable mixture: number of classes (BIC, lower is better)" if rep.get("lexical") else
+          "## Number of classes (BIC, lower is better)", "", "| K | BIC |", "|---|---|"]
     L += [f"| {k} | {v:.0f} |" for k, v in rep["bic"].items()]
     L += ["", f"Chosen K = {rep['k']} (BIC minimum at K = {rep['bic_best_k']}).", ""]
     L += ["## Classes", "", "| label | name | share | height | slope | curvature | local | mean rhyme ms | contour (st) |",
@@ -291,7 +313,37 @@ def write_report(path_md: Path, rep: dict, names: list[str]) -> None:
                  f"{f['curvature']:+.2f} | {f['local_height']:+.2f} | {c['mean_rhyme_ms']:.0f} | "
                  + " ".join(f"{v:+.1f}" for v in c["mean_contour"]) + " |")
     lc = rep["lexical_consistency"]
-    L += ["", "## Is it lexical? Consistency of labels for repeated words", "",
+    lx = rep.get("lexical")
+    if lx:
+        ch = lx["chosen"]
+        L += ["", "## Is it lexical? Agreement across halves of the corpus", "",
+              f"Classes are found among the (word, syllable) pairs heard at least {lx['min_count']} times "
+              f"({ch['n_groups']} pairs), from their mean pitch after removing the effects of speaker, style, "
+              "vowel, coda, onset, position in the word and position in the sentence. For each candidate, the "
+              "occurrences of every pair are split at random into two halves, each half is classified on its "
+              "own, and the halves' agreement (Cohen's kappa) is compared with shuffled halves. Lexical tone "
+              "survives the split; intonation and noise do not.", "",
+              "| features | method | K | kappa | shuffled |", "|---|---|---|---|---|"]
+        for c in sorted(lx["candidates"], key=lambda c: -(c["kappa"] - c["shuffled"])):
+            row = (f"| {'+'.join(c['features'])} | {c['method']} | {c['k']} | {c['kappa']:.3f} ± "
+                   f"{c['kappa_std']:.3f} | {c['shuffled']:+.3f} |")
+            L.append(row.replace("| ", "| **", 1).replace(" |", "** |", 1) if c is ch else row)
+        L += ["", f"Chosen: **{'+'.join(ch['features'])}, {ch['method']}, K = {ch['k']}**, kappa "
+              f"{ch['kappa']:.3f} (shuffled {ch['shuffled']:+.3f}). Rough reading: below 0.1 nothing lexical, "
+              "0.2 to 0.4 fair, above 0.4 moderate; kappa grows with the number of occurrences per word.", "",
+              "Share of each feature's variance between words, after the context effects (ICC): "
+              + ", ".join(f"{n} {v:.3f}" for n, v in lx["icc"].items())
+              + ". Variance explained by the context effects (R²): "
+              + ", ".join(f"{n} {v:.3f}" for n, v in lx["context_r2"].items()) + ".", "",
+              "| label | name | pairs | occurrences | height | slope | curvature | local |", "|---|---|---|---|---|---|---|---|"]
+        for c in lx["classes"]:
+            f = c["mean_features"]
+            L.append(f"| {c['label']} | {names[c['label']]} | {c['n_keys']} | {c['n_tokens']} | {f['height']:+.2f} | "
+                     f"{f['slope']:+.2f} | {f['curvature']:+.2f} | {f['local_height']:+.2f} |")
+        L += ["", "Means are over pairs, in semitones, after the context effects and shrinkage. Every occurrence "
+              "of a classified pair carries its class as the tone label.", ""]
+    L += ["", "## Single syllables: consistency of labels for repeated words" if lx else
+          "## Is it lexical? Consistency of labels for repeated words", "",
           f"Same syllable of the same word (occurring at least {lc['min_count']} times; {lc['n']} tokens): "
           f"**{lc['observed']:.3f}** agreement, versus {lc['baseline_mean']:.3f} ± {lc['baseline_std']:.3f} "
           f"when labels are shuffled. Normalized excess: {lc['excess']:.3f} "
@@ -320,8 +372,14 @@ def main() -> None:
     ap.add_argument("--data_dir", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--splits", nargs="+", default=["train", "val", "test"])
+    ap.add_argument("--method", choices=["lexical", "token"], default="lexical",
+                    help="lexical: classes of words' repeated pitch, checked across halves of the corpus "
+                         "(default); token: a mixture over single syllables")
     ap.add_argument("--k", type=int, default=2)
     ap.add_argument("--k_max", type=int, default=5)
+    ap.add_argument("--choose_k", action="store_true",
+                    help="lexical: choose K in 2..k_max by split-half agreement instead of using --k")
+    ap.add_argument("--split_reps", type=int, default=8, help="lexical: random splits per candidate")
     ap.add_argument("--n_points", type=int, default=4)
     ap.add_argument("--min_voiced", type=float, default=0.5)
     ap.add_argument("--min_frames", type=int, default=3)
@@ -332,8 +390,9 @@ def main() -> None:
     ap.add_argument("--phrases", choices=["spoken", "text"], default="spoken",
                     help="phrase ends: punctuation and spaces with a pause in the recording (spoken), "
                          "or punctuation only (text)")
-    ap.add_argument("--features", default=",".join(FEATURE_NAMES),
-                    help=f"comma-separated subset of {','.join(FEATURE_NAMES)} (must include slope)")
+    ap.add_argument("--features", default=None,
+                    help=f"comma-separated subset of {','.join(FEATURE_NAMES)} (must include slope); "
+                         "default: lexical tries several sets, token uses all")
     ap.add_argument("--max_fit", type=int, default=200_000)
     ap.add_argument("--max_utts", type=int, default=0, help="per split, for quick tests")
     ap.add_argument("--batch_frames", type=int, default=40000)
@@ -352,7 +411,7 @@ def main() -> None:
     data = collect(model, meta, args.data_dir, args.splits, device, args.batch_frames, args.n_points,
                    args.min_voiced, args.min_frames, cfg.train.mas_backend, args.max_utts, args.num_workers,
                    spoken_phrases=args.phrases == "spoken")
-    features = tuple(f.strip() for f in args.features.split(",") if f.strip())
+    features = tuple(f.strip() for f in (args.features or ",".join(FEATURE_NAMES)).split(",") if f.strip())
     if "slope" not in features or any(f not in FEATURE_NAMES for f in features):
         raise SystemExit(f"--features must include slope and use only {FEATURE_NAMES}")
     feats, valid = data["feats"], data["valid"].astype(bool)
@@ -361,11 +420,28 @@ def main() -> None:
     cols = [FEATURE_NAMES.index(f) for f in features]
     gmm, mean, std, mapping, bic = fit_mixture(feats[fit_sel][:, cols], args.k, args.k_max, args.seed,
                                                args.max_fit, features)
-    clf = ToneClassifier(gmm, mean, std, mapping, args.min_posterior, args.n_points, args.min_voiced,
-                         args.min_frames, label_names(args.k), features)
+    lexical = None
+    if args.method == "lexical":
+        lexical, k = lexical_classes(data, fit_sel, args)
+        keys = list(zip(data["word"].tolist(), data["index_in_word"].tolist()))
+        labels = np.array([lexical["key_labels"].get(key, -1) for key in keys], dtype=np.int64)
+        # Classifier of single syllables, for evaluation: which class does this pitch look like?
+        from sklearn.linear_model import LogisticRegression
+        tr = fit_sel & (labels >= 0)
+        if len(np.unique(labels[tr])) < k:
+            raise SystemExit("the lexical classes have no voiced neutral syllables to train a classifier on")
+        mean, std = feats[tr].mean(0), feats[tr].std(0) + 1e-8
+        logreg = LogisticRegression(max_iter=1000).fit((feats[tr] - mean) / std, labels[tr])
+        clf = ToneClassifier(logreg, mean, std, np.arange(k), 0.0, args.n_points, args.min_voiced,
+                             args.min_frames, label_names(k), FEATURE_NAMES)
+        args.k = k
+    else:
+        clf = ToneClassifier(gmm, mean, std, mapping, args.min_posterior, args.n_points, args.min_voiced,
+                             args.min_frames, label_names(args.k), features)
+        labelable = valid & (args.label_emotional | ~emotional) & (args.label_phrase_final | ~final)
+        labels, conf = clf.classify(feats, labelable)
     clf.phrases = args.phrases  # evaluation measures phrases the same way
-    labelable = valid & (args.label_emotional | ~emotional) & (args.label_phrase_final | ~final)
-    labels, conf = clf.classify(feats, labelable)
+    clf.method = args.method
 
     # labels per utterance
     per_utt = {u["id"]: [-1] * u["n_syllables"] for u in data["utts"]}
@@ -377,16 +453,20 @@ def main() -> None:
 
     # checks
     names = clf.names
-    lab_sel = fit_sel & (labels >= 0)
+    # How often single syllables carry their label: with token classes this is the lexical test;
+    # with lexical classes, the classifier's labels of single syllables are compared instead.
+    tok_labels = labels if lexical is None else clf.classify(feats, fit_sel)[0]
+    lab_sel = fit_sel & (tok_labels >= 0)
     keys = list(zip(data["word"][lab_sel], data["index_in_word"][lab_sel]))
-    obs, n_tok = lexical_consistency(keys, labels[lab_sel], args.min_count)
+    obs, n_tok = lexical_consistency(keys, tok_labels[lab_sel], args.min_count)
     rng = np.random.default_rng(args.seed)
-    base = [lexical_consistency(keys, rng.permutation(labels[lab_sel]), args.min_count)[0] for _ in range(20)]
+    base = [lexical_consistency(keys, rng.permutation(tok_labels[lab_sel]), args.min_count)[0] for _ in range(20)]
     b_mean, b_std = float(np.mean(base)), float(np.std(base))
     clusters = []
     for i in range(args.k):
-        sel = labels == i
-        clusters.append({"label": i, "name": names[i], "share": float(sel.sum() / max(1, (labels >= 0).sum())),
+        sel = (labels == i) & valid
+        clusters.append({"label": i, "name": names[i],
+                         "share": float((labels == i).sum() / max(1, (labels >= 0).sum())),
                          "mean_features": {n: float(feats[sel, j].mean()) if sel.any() else 0.0
                                            for j, n in enumerate(FEATURE_NAMES)},
                          "mean_contour": data["resid"][sel].mean(0).round(2).tolist() if sel.any() else [],
@@ -411,7 +491,10 @@ def main() -> None:
         "label_dist": {str(i): float((labels[labeled] == i).mean()) if labeled.any() else 0.0 for i in range(args.k)},
         "n_labeled": int(labeled.sum()), "labeled_share": float(labeled.mean()) if len(labeled) else 0.0,
         "n_utts_labeled": int(sum(any(v >= 0 for v in labs) for labs in per_utt.values())),
+        "method": args.method,
     }
+    if lexical is not None:
+        rep["lexical"] = {k: v for k, v in lexical.items() if k not in ("key_labels", "key_counts", "key_means")}
     (out / "tone_report.json").write_text(json.dumps(rep, indent=1, ensure_ascii=False), encoding="utf-8")
     write_report(out / "tone_report.md", rep, names)
     lex = build_lexicon(data["word"], data["index_in_word"], np.where(fit_sel, labels, -1), args.k,

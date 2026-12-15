@@ -29,6 +29,8 @@ class ModelConfig:
     phrasing: bool = True              # break classes at word boundaries + word positions in spoken phrases
     break_ms: list = field(default_factory=lambda: [80.0, 300.0])  # gap classes: none < 80 <= short < 300 <= long
     pause_penalty: float = 1.0         # alignment cost (nats per mel bin) of a pause frame off a space/punctuation; 0 = off
+    voicing_penalty: float = 0.0       # alignment cost of a voiced frame on a voiceless obstruent (parser only); 0 = off
+    vowel_voicing_penalty: float = 0.0  # alignment cost of an unvoiced frame on a vowel (parser only); 0 = off
     cond_dim: int = 256
     dec_dim: int = 384
     dec_blocks: int = 10

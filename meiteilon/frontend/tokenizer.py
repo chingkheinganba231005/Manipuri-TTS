@@ -65,6 +65,7 @@ class SyllableInfo:
     rhyme: list[str]
     tone_mark: bool
     phrase_final: bool = False  # last syllable before a break
+    onset: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -153,7 +154,7 @@ class Tokenizer:
                 rows.append((self.id(s.glide), R_GLIDE, pos, tm, k, wi))
             for c in s.coda:
                 rows.append((self.id(c), R_CODA, pos, tm, k, wi))
-            syllables.append(SyllableInfo(s.surface, wi, si, len(syls), s.rhyme, s.tone_mark))
+            syllables.append(SyllableInfo(s.surface, wi, si, len(syls), s.rhyme, s.tone_mark, onset=list(s.onset)))
 
     def _add_word_char(self, word: str, wi: int, rows: list, syllables: list[SyllableInfo]) -> None:
         # The character model has no syllable structure; syl_idx stays -1 so the

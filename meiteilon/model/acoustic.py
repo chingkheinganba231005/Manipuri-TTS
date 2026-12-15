@@ -29,7 +29,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from ..config import ModelConfig
-from ..frontend.tokenizer import R_BREAK, RHYME_ROLES
+from ..frontend import charset as cs
+from ..frontend.tokenizer import PARSER_SYMBOLS, R_BREAK, RHYME_ROLES
 from .decoder import CFMDecoder, FlowEstimator
 from .mas import generate_path, maximum_path
 from .modules import ConformerBlock, FactorizedEmbedding, sequence_mask
@@ -80,6 +81,18 @@ class DurationPredictor(nn.Module):
         x = self.drop(self.n1(torch.relu(self.c1(x * m)).transpose(1, 2))).transpose(1, 2)
         x = self.drop(self.n2(torch.relu(self.c2(x * m)).transpose(1, 2)))
         return self.out(x).squeeze(-1) * x_mask
+
+
+# Voicing classes of the parser symbols, for the voicing guide of the alignment.
+VOICELESS_OBSTRUENTS = ("K", "KH", "P", "PH", "T", "TH", "CH", "S")
+_VOICING_CLASS = torch.tensor([1 if s in VOICELESS_OBSTRUENTS else 2 if s in cs.VOWEL_SYMBOLS else 0
+                               for s in PARSER_SYMBOLS])
+
+
+def voicing_classes(sym: torch.Tensor) -> torch.Tensor:
+    """[B, N] parser symbol ids -> 1 for voiceless obstruents, 2 for vowels, 0 otherwise."""
+    lut = _VOICING_CLASS.to(sym.device)
+    return lut[sym.clamp(0, len(lut) - 1)]
 
 
 class MeiteiLonModel(nn.Module):
@@ -143,13 +156,19 @@ class MeiteiLonModel(nn.Module):
         return {"assign": assign, "assign_rhyme": assign_rhyme, "syl_mask": syl_mask, "starts": starts,
                 "ends": ends, "target": target, "valid": valid, "voiced": voiced, "S": S}
 
-    def _mas(self, mu_x, y, x_mask, y_mask, backend, tok=None, pause=None):
+    def _mas(self, mu_x, y, x_mask, y_mask, backend, tok=None, pause=None, vuv=None):
         """Monotonic alignment search on the prior (float32 for stability) -> [B, N, T].
 
         `pause` [B, T] marks the frames inside pauses (dataset `pause_frames`).
         Each of them costs `pause_penalty` nats per mel bin on a token that
         cannot hold a pause, so pauses land on spaces, punctuation and the
         sentence edges instead of the neighbouring vowels.
+
+        `vuv` [B, T] marks the voiced frames (parser tokens only). A voiced
+        frame costs `voicing_penalty` on a voiceless obstruent (K, P, T, S and
+        their aspirates) and an unvoiced frame costs `vowel_voicing_penalty` on a
+        vowel, so the onset/vowel boundary sits where voicing starts instead of
+        drifting into the vowel.
         """
         mu32, y32 = mu_x.float(), y.float()
         logp = (-0.5 * (y32 ** 2).sum(1)[:, None, :]
@@ -158,6 +177,14 @@ class MeiteiLonModel(nn.Module):
         if pause is not None and tok is not None and self.cfg.pause_penalty > 0:
             off = ~pause_holders(tok, x_mask)
             logp = logp - (self.cfg.pause_penalty * self.cfg.n_mels) * (off[:, :, None] & pause[:, None, :]).float()
+        cfg = self.cfg
+        if (vuv is not None and tok is not None and cfg.tokenizer == "parser"
+                and (cfg.voicing_penalty > 0 or cfg.vowel_voicing_penalty > 0)):
+            vc = voicing_classes(tok["sym"]) * x_mask
+            v = vuv.bool()[:, None, :]
+            cost = (cfg.voicing_penalty * ((vc == 1)[:, :, None] & v).float()
+                    + cfg.vowel_voicing_penalty * ((vc == 2)[:, :, None] & ~v).float())
+            logp = logp - cfg.n_mels * cost
         attn_mask = (x_mask[:, :, None] & y_mask[:, None, :]).float()
         return maximum_path(logp, attn_mask, backend=backend).float()
 
@@ -178,7 +205,7 @@ class MeiteiLonModel(nn.Module):
         h, mu_x = self.encoder(tok, x_mask, g)
 
         with torch.no_grad():
-            attn = self._mas(mu_x, y, x_mask, y_mask, mas_backend, tok, batch.get("pause"))
+            attn = self._mas(mu_x, y, x_mask, y_mask, mas_backend, tok, batch.get("pause"), batch.get("vuv"))
         durations = attn.sum(-1)  # [B, N]
 
         losses: dict[str, torch.Tensor] = {}
@@ -298,7 +325,7 @@ class MeiteiLonModel(nn.Module):
         y_mask = sequence_mask(batch["y_lengths"], y.shape[2])
         g = self.global_cond(batch["speaker"], batch["style"])
         _, mu_x = self.encoder(tok, x_mask, g)
-        return self._mas(mu_x, y, x_mask, y_mask, mas_backend, tok, batch.get("pause")).sum(-1)
+        return self._mas(mu_x, y, x_mask, y_mask, mas_backend, tok, batch.get("pause"), batch.get("vuv")).sum(-1)
 
     @torch.no_grad()
     def reference_prosody(self, batch: dict, mas_backend: str = "auto") -> dict:
