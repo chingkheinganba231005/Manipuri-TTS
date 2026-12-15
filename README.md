@@ -171,14 +171,16 @@ rest on the full model, benchmarked the same way.
 
 Every 5,000 steps, a Manipuri speech recognizer transcribes 24 synthesized validation sentences:
 
-| step | 5,000 | 10,000 | 15,000 | 20,000 |
-|---|---|---|---|---|
-| CER | 0.461 | 0.233 | 0.156 | **0.130** |
-| WER | 0.846 | 0.592 | 0.429 | 0.388 |
+| step | 5,000 | 10,000 | 15,000 | 20,000 | 25,000 |
+|---|---|---|---|---|---|
+| CER | 0.461 | 0.233 | 0.156 | **0.130** | 0.140 |
+| WER | 0.846 | 0.592 | 0.429 | **0.388** | 0.392 |
 
 For comparison, the recordings themselves score CER 0.044 and WER 0.194 (60 test sentences). The
-character error rate fell from 0.46 to 0.13 in 15,000 steps and is still falling. The final run
-logs the same numbers and keeps the best weights in `best_asr.pt`.
+character error rate fell from 0.46 to 0.13 in 15,000 steps. At step 25,000 it read 0.14, a
+difference of about the noise of 24 sentences (the 40-sentence benchmark above is the firmer
+measure). The run had just resumed, at step 24,679, with the syllable-duration term added. The final
+run logs the same numbers and keeps the best weights in `best_asr.pt`.
 
 ## How it is validated
 
