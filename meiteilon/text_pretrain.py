@@ -104,14 +104,24 @@ def build_corpus(lines: list[str], exclude: set[str], max_tokens: int, min_words
         if len(ts) > max_tokens:                        # packing estimate was off: keep the first piece alone
             ts, j = tok(pieces[i][1]), i + 1
         counts.update(ts.words)
-        chunks.append({**{k: ts.as_dict()[k] for k in KEYS}, "words": ts.words})
+        # Compact storage (small ints, words as one string): a corpus of tens of
+        # millions of tokens fits in a few GB.
+        arrays = ts.as_dict()
+        chunks.append({**{k: arrays[k].astype(np.int32 if k == "word_idx" else np.int16) for k in KEYS},
+                       "words": " ".join(ts.words)})
         i = j
     return chunks, counts, drops
 
 
+def chunk_words(chunk: dict) -> list[str]:
+    """A chunk's words (stored as one space-separated string; a list also works)."""
+    w = chunk["words"]
+    return (w.split(" ") if w else []) if isinstance(w, str) else list(w)
+
+
 def word_targets(chunk: dict, vocab: dict[str, int]) -> np.ndarray:
     """The word id on each syllable's vowel, IGNORE elsewhere."""
-    wid = np.array([vocab.get(w, IGNORE) for w in chunk["words"]] + [IGNORE], dtype=np.int64)
+    wid = np.array([vocab.get(w, IGNORE) for w in chunk_words(chunk)] + [IGNORE], dtype=np.int64)
     out = wid[chunk["word_idx"]]                         # word_idx -1 -> the trailing IGNORE
     out[chunk["role"] != R_NUCLEUS] = IGNORE
     return out
@@ -120,7 +130,7 @@ def word_targets(chunk: dict, vocab: dict[str, int]) -> np.ndarray:
 def mask_words(chunk: dict, rng: np.random.Generator, p: float, n_symbols: int, mask_id: int):
     """Whole-word masking. -> (sym, tone_mark, symbol targets)."""
     sym, tm, widx = chunk["sym"].copy(), chunk["tone_mark"].copy(), chunk["word_idx"]
-    n_words = len(chunk["words"])
+    n_words = len(chunk_words(chunk))
     picked = rng.random(n_words) < p
     if n_words and not picked.any():
         picked[rng.integers(n_words)] = True

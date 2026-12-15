@@ -274,13 +274,18 @@ class MeiteiLonModel(nn.Module):
                    tone_override: torch.Tensor | None = None, durations: torch.Tensor | None = None,
                    contour_override: torch.Tensor | None = None, solver: str = "euler",
                    break_override: torch.Tensor | None = None, break_temperature: float = 0.0,
-                   guidance: float = 0.0, sway: float = 0.0) -> dict:
+                   guidance: float = 0.0, sway: float = 0.0, dur_scale: float = 1.0,
+                   break_bias: torch.Tensor | None = None) -> dict:
         """Returns normalized mel [B, n_mels, T] plus intermediate predictions.
 
         With `durations` (teacher-forced timing) the break classes are read from
         those durations; otherwise they are predicted (`break_override` [B, N]:
         a class >= 0 at a boundary token forces it) and the predicted length of
-        every boundary token is kept inside its class's range."""
+        every boundary token is kept inside its class's range.
+
+        Calibration (meiteilon.calibrate): `dur_scale` multiplies the predicted
+        length of every token that cannot hold a pause; `break_bias` [2, classes]
+        is added to the break logits of spaces (row 0) and punctuation (row 1)."""
         x_mask = sequence_mask(x_lengths, tok["sym"].shape[1])
         g = self.global_cond(speaker, style)
         h, mu_x = self.encoder(tok, x_mask, g)
@@ -290,12 +295,20 @@ class MeiteiLonModel(nn.Module):
             if durations is not None:
                 breaks = break_targets(durations, bnd, self.frame_ms, self.cfg.break_ms)
             else:
-                breaks = BreakPredictor.choose(self.breaks(h, x_mask, g), bnd, break_temperature, break_override)
+                logits = self.breaks(h, x_mask, g)
+                if break_bias is not None:
+                    punct = (tok["role"] == R_BREAK)[..., None]
+                    bias = break_bias.to(device=logits.device, dtype=logits.dtype)
+                    logits = logits + torch.where(punct, bias[1], bias[0])
+                breaks = BreakPredictor.choose(logits, bnd, break_temperature, break_override)
             e = self.phrase(tok, x_mask, bnd, breaks)
         hp = (h + e).to(h.dtype)
         if durations is None:
             logw = self.duration(hp, x_mask, g)
-            durations = torch.ceil(torch.exp(logw) * length_scale) * x_mask
+            w = torch.exp(logw) * length_scale
+            if dur_scale != 1.0:
+                w = w * torch.where(pause_holders(tok, x_mask), 1.0, dur_scale)
+            durations = torch.ceil(w) * x_mask
             if breaks is not None:  # each gap's length stays inside its class's range
                 durations = snap_to_breaks(durations, breaks, self.frame_ms, self.cfg.break_ms)
             durations = durations.clamp(min=1) * x_mask

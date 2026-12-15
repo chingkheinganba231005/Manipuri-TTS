@@ -61,8 +61,11 @@ python -m meiteilon.data.prepare_rasa --out data/rasa_mni
 # 2. the one training run: the full model with the shipped tone lexicon and text BERT
 python -m meiteilon.train --config configs/final.yaml
 
-# 3. speak
-python -m meiteilon.synthesize --ckpt runs/final/best.pt --text "ꯃꯅꯤꯄꯨꯔ ꯑꯁꯤ ꯑꯐꯕ ꯂꯩꯕꯥꯛ ꯑꯃꯅꯤ꯫" --out hello.wav
+# 3. calibrate the timing (minutes, no training: fixes rushed syllables and missing pauses)
+python -m meiteilon.calibrate --ckpt runs/final/best_asr.pt --data_dir data/rasa_mni
+
+# 4. speak
+python -m meiteilon.synthesize --ckpt runs/final/best_asr.pt --text "ꯃꯅꯤꯄꯨꯔ ꯑꯁꯤ ꯑꯐꯕ ꯂꯩꯕꯥꯛ ꯑꯃꯅꯤ꯫" --out hello.wav
 ```
 
 The research sequence (baseline B, tone discovery, E from B, ablations A to D, rebuilding the BERT) is
@@ -84,7 +87,7 @@ From Python:
 ```python
 from meiteilon.synthesize import MeiteiLonTTS
 
-tts = MeiteiLonTTS("runs/final/best.pt")
+tts = MeiteiLonTTS("runs/final/best_asr.pt")
 wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", speaker="M")   # style=...: one of tts.styles
 print(tts.explain("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫"))   # parse, tone classes, durations and the gap after each word
 wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", breaks={0: "long"})   # force a long pause after word 0
@@ -95,6 +98,7 @@ wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", breaks={0: "
 | | |
 |---|---|
 | `python -m meiteilon.evaluate` | objective metrics on the test split (F0, voicing, mel distortion, contour error, tone accuracy with `--tone_model assets/tone_model.pkl`, pauses between words, intelligibility with `--asr`) |
+| `python -m meiteilon.calibrate` | timing calibration of a trained checkpoint on validation recordings: syllable-duration scale and pause rates (docs, section 3.8) |
 | `python -m meiteilon.asr` | intelligibility: character and word error rates of a Manipuri speech recognizer (AI4Bharat IndicConformer, ONNX; `pip install -e .[asr]`) on any folder of wavs or on the recordings |
 | `python -m meiteilon.tone.discover` | tone discovery: rebuilds the tone lexicon from an aligner |
 | `python -m meiteilon.text_pretrain` | pretrains MeiteiLon-BERT on Meitei Mayek text |

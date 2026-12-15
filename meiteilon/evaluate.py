@@ -57,6 +57,7 @@ import torch
 from .audio import MelConfig, extract_f0, f0_range, interpolate_lf0, mel_spectrogram
 from .data.dataset import TTSDataset, collate, to_device
 from .frontend.tokenizer import WB, Tokenizer
+from .calibrate import synthesis_calibration
 from .model.decoder import sampling_defaults
 from .model.modules import sequence_mask
 from .model.phrasing import boundary_mask, break_names, break_targets, syllable_phrase_final
@@ -151,6 +152,7 @@ def main() -> None:
     ap.add_argument("--guidance", type=float, default=None,
                     help="decoder classifier-free guidance (default: the model's, see model/decoder.py)")
     ap.add_argument("--sway", type=float, default=None, help="decoder sway sampling (default: the model's)")
+    ap.add_argument("--no_calibration", action="store_true", help="ignore the checkpoint's timing calibration")
     ap.add_argument("--save_wavs", action="store_true")
     ap.add_argument("--asr", nargs="?", const="default", default=None,
                     help="also score intelligibility with the Manipuri ASR (optionally its repository or folder)")
@@ -190,6 +192,8 @@ def main() -> None:
 
     sampling = sampling_defaults(cfg.model.cfm_cond_drop)
     sampling.update({k: v for k, v in (("guidance", args.guidance), ("sway", args.sway)) if v is not None})
+    if not args.no_calibration:
+        sampling.update(synthesis_calibration(meta, device))
     rows: list[dict] = []
     tone_hits = defaultdict(int)
     for n, i in enumerate(order, 1):

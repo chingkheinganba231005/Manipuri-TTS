@@ -1,0 +1,187 @@
+"""Calibrate a trained model's timing on held-out recordings (no training).
+
+    python -m meiteilon.calibrate --ckpt runs/final/best_asr.pt --data_dir data/rasa_mni
+
+Two biases of the timing predictors, measured on validation recordings and
+corrected after training:
+
+- Syllable durations. The duration predictor regresses log durations, so it
+  learns their conditional median (the geometric mean), which lies below the
+  arithmetic mean: synthesized speech comes out too fast. `dur_scale` is the
+  factor that makes the predicted frames of the tokens that cannot hold a pause
+  (after rounding up, as in synthesis) add up to the aligned frames.
+- Pauses. Taking the most likely gap class at every space gives fewer pauses
+  than the speakers make: for most spaces "none" is the single most likely
+  class even where a pause is quite likely. `break_bias` shifts the break
+  logits, separately for spaces and for punctuation, until every class is
+  predicted as often as it occurs in the aligned recordings (prior matching).
+
+The result goes into the checkpoint (meta["calibration"], the checkpoint is
+rewritten in place unless --out is given); meiteilon.synthesize and
+meiteilon.evaluate apply it by default (--no_calibration turns it off).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from .data.dataset import TTSDataset, collate, to_device
+from .frontend.tokenizer import R_BREAK, Tokenizer
+from .model.modules import sequence_mask
+from .model.phrasing import boundary_mask, break_names, break_targets, pause_holders
+from .utils import default_device, load_checkpoint, load_model
+
+MIN_GAPS = 20  # fewer boundary tokens of a kind than this: no bias for that kind
+
+
+@torch.no_grad()
+def collect(model, dataset: TTSDataset, indices, device, mas_backend: str = "auto") -> dict:
+    """Predicted and aligned timing of these utterances (breaks teacher-forced, as in training)."""
+    pred, true = [], []
+    logits, classes, punct = [], [], []
+    for i in indices:
+        b = to_device(collate([dataset[int(i)]]), device)
+        tok = b["tokens"]
+        mas = model.align(b, mas_backend).float()
+        x_mask = sequence_mask(b["x_lengths"], tok["sym"].shape[1])
+        g = model.global_cond(b["speaker"], b["style"])
+        h, _ = model.encoder(tok, x_mask, g)
+        e = 0.0
+        if model.breaks is not None:
+            bnd = boundary_mask(tok, x_mask)
+            brk = break_targets(mas, bnd, model.frame_ms, model.cfg.break_ms)
+            logits.append(model.breaks(h, x_mask, g)[bnd].float().cpu())
+            classes.append(brk[bnd].cpu())
+            punct.append((tok["role"] == R_BREAK)[bnd].cpu())
+            e = model.phrase(tok, x_mask, bnd, brk)
+        logw = model.duration((h + e).to(h.dtype), x_mask, g)
+        speech = x_mask & ~pause_holders(tok, x_mask)
+        pred.append(torch.exp(logw.float())[speech].cpu())
+        true.append(mas[speech].cpu())
+    out = {"pred": torch.cat(pred), "true": torch.cat(true)}
+    if logits:
+        out.update(logits=torch.cat(logits), classes=torch.cat(classes), punct=torch.cat(punct))
+    return out
+
+
+def fit_dur_scale(pred: torch.Tensor, true: torch.Tensor) -> float:
+    """c with sum(ceil(pred * c)) = sum(true): the frames synthesis would produce match the recordings."""
+    target = float(true.sum())
+    lo, hi = 0.25, 4.0
+    for _ in range(50):
+        mid = 0.5 * (lo + hi)
+        if float(torch.ceil(pred * mid).sum()) < target:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def class_freq(cls: torch.Tensor, n: int) -> torch.Tensor:
+    f = torch.bincount(cls, minlength=n).float() + 1.0
+    return f / f.sum()
+
+
+def fit_break_bias(logits: torch.Tensor, classes: torch.Tensor, iters: int = 300) -> torch.Tensor:
+    """Logit offsets (class 0 fixed at 0) whose argmax predicts every class as often as it occurs."""
+    n = logits.shape[1]
+    f_true = class_freq(classes, n)
+    b = torch.zeros(n)
+    best_err, best = float("inf"), b.clone()
+    for _ in range(iters):
+        f_pred = class_freq((logits + b).argmax(1), n)
+        err = float((f_pred - f_true).abs().sum())
+        if err < best_err - 1e-9:
+            best_err, best = err, b.clone()
+        b = b + 0.5 * (f_true.log() - f_pred.log())
+    return best - best[0]
+
+
+def pause_f1(pred: torch.Tensor, true: torch.Tensor) -> float:
+    tp = float(((pred > 0) & (true > 0)).sum())
+    fp, fn = float(((pred > 0) & (true == 0)).sum()), float(((pred == 0) & (true > 0)).sum())
+    return 2 * tp / max(1.0, 2 * tp + fp + fn)
+
+
+def fit_calibration(data: dict, n_classes: int) -> tuple[dict, dict]:
+    """-> (calibration for meta, report)."""
+    scale = fit_dur_scale(data["pred"], data["true"])
+    report = {"speech_frames_aligned": int(data["true"].sum()),
+              "speech_frames_predicted_ratio": round(float(torch.ceil(data["pred"]).sum() / data["true"].sum()), 4),
+              "dur_scale": round(scale, 4)}
+    calib = {"dur_scale": round(scale, 4)}
+    if "logits" in data:
+        names = break_names(n_classes)
+        bias = torch.zeros(2, n_classes)
+        for k, kind in enumerate(("spaces", "punctuation")):
+            sel = data["punct"] == bool(k)
+            if int(sel.sum()) < MIN_GAPS:
+                continue
+            lg, cls = data["logits"][sel], data["classes"][sel]
+            bias[k] = fit_break_bias(lg, cls)
+            before, after = lg.argmax(1), (lg + bias[k]).argmax(1)
+            freq = lambda c: [round(float(v), 3) for v in torch.bincount(c, minlength=n_classes).float() / len(c)]
+            report[kind] = {"n": int(sel.sum()), "classes": list(names), "aligned": freq(cls),
+                            "predicted_before": freq(before), "predicted_after": freq(after),
+                            "accuracy_before": round(float((before == cls).float().mean()), 4),
+                            "accuracy_after": round(float((after == cls).float().mean()), 4),
+                            "pause_f1_before": round(pause_f1(before, cls), 4),
+                            "pause_f1_after": round(pause_f1(after, cls), 4),
+                            "bias": [round(float(v), 4) for v in bias[k]]}
+        calib["break_bias"] = [[round(float(v), 4) for v in row] for row in bias]
+    return calib, report
+
+
+def synthesis_calibration(meta: dict, device=None) -> dict:
+    """Keyword arguments for MeiteiLonModel.synthesize from meta["calibration"] (empty without one)."""
+    c = meta.get("calibration")
+    if not c:
+        return {}
+    out = {"dur_scale": float(c.get("dur_scale", 1.0))}
+    if c.get("break_bias") is not None:
+        out["break_bias"] = torch.tensor(c["break_bias"], dtype=torch.float32, device=device)
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--ckpt", required=True)
+    ap.add_argument("--data_dir", required=True)
+    ap.add_argument("--split", default="val")
+    ap.add_argument("--max_utts", type=int, default=400)
+    ap.add_argument("--out", default=None, help="write the calibrated checkpoint here (default: in place)")
+    ap.add_argument("--dry_run", action="store_true", help="print the calibration, write nothing")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--device", default=None)
+    args = ap.parse_args()
+
+    device = torch.device(args.device) if args.device else default_device()
+    model, cfg, meta = load_model(args.ckpt, device)
+    ds = TTSDataset(args.data_dir, args.split, Tokenizer(meta["tokenizer"]), meta,
+                    min_pause_frames=model.min_pause_frames)
+    order = np.random.default_rng(args.seed).permutation(len(ds))[: args.max_utts]
+    data = collect(model, ds, order, device, cfg.train.mas_backend)
+    n_classes = len(cfg.model.break_ms) + 1
+    calib, report = fit_calibration(data, n_classes)
+    calib.update({"split": args.split, "n_utts": len(order)})
+    print(json.dumps(report, ensure_ascii=False, indent=1))
+    if args.dry_run:
+        return
+    ck = load_checkpoint(args.ckpt)
+    ck["meta"]["calibration"] = calib
+    out = Path(args.out or args.ckpt)
+    tmp = out.with_name(out.name + ".tmp")
+    torch.save(ck, tmp)
+    os.replace(tmp, out)
+    print(f"[calibrate] wrote {out}: dur_scale {calib['dur_scale']}"
+          + (f", break_bias {calib['break_bias']}" if "break_bias" in calib else ""))
+
+
+if __name__ == "__main__":
+    main()

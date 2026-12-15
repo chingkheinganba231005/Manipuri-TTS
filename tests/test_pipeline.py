@@ -268,3 +268,22 @@ def test_synthesize_and_export(full: Path, tmp_path: Path):
     model, cfg, meta = load_model(dst, "cpu")
     assert meta["tokenizer"] == "parser" and cfg.model.n_tones == 2
     assert dst.stat().st_size < (full / "last.pt").stat().st_size / 2
+
+
+def test_calibrate_and_use(corpus: Path, full: Path, tmp_path: Path, monkeypatch):
+    from meiteilon import calibrate
+    dst = tmp_path / "calibrated.pt"
+    monkeypatch.setattr(sys, "argv", ["calibrate", "--ckpt", str(full / "last.pt"), "--data_dir", str(corpus),
+                                      "--out", str(dst), "--device", "cpu"])
+    calibrate.main()
+    calib = load_checkpoint(dst)["meta"]["calibration"]
+    assert calib["dur_scale"] > 0 and len(calib["break_bias"]) == 2 and calib["split"] == "val"
+    assert "calibration" not in load_checkpoint(full / "last.pt")["meta"]       # --out leaves the source alone
+    tts = MeiteiLonTTS(dst, vocoder="none", device="cpu")
+    assert tts.calibration["dur_scale"] == calib["dur_scale"]
+    text = "ꯑꯩ ꯌꯨꯝꯗ ꯆꯠꯂꯤ꯫"
+    tts.calibration["dur_scale"] = 3.0          # every syllable three times as long
+    _, _, slow = tts(text, n_steps=1, return_details=True)
+    tts.use_calibration = False
+    _, _, plain = tts(text, n_steps=1, return_details=True)
+    assert slow["mels"][0].shape[1] > 1.5 * plain["mels"][0].shape[1]   # pauses are not scaled

@@ -303,6 +303,24 @@ with self-attention after every second block; time and speaker/style
 condition every block through adaptive LayerNorm. Synthesis integrates the
 learned ODE in 32 Euler steps (or fewer with the midpoint solver).
 
+Two sampling refinements from recent flow-matching TTS are built in:
+
+* **Classifier-free guidance** (Ho & Salimans 2022; used by Voicebox, F5-TTS
+  and CosyVoice's flow-matching decoder, which, like this one, is conditioned
+  on aligned text features). With `model.cfm_cond_drop` = 0.2 (on in
+  `final.yaml`) a fifth of the training utterances reach the decoder with μ and
+  the conditioning sequence set to zero, so the same network also learns an
+  unconditional field. Synthesis then follows
+  v = v_cond + w · (v_cond − v_uncond), w = 0.7 by default (`--guidance`),
+  which pushes every frame further towards what its text and pitch contour
+  imply. Speaker and style are never dropped. Guidance doubles the decoder's
+  work per step (the two fields are computed in one batch); a model trained
+  without dropout gets w = 0.
+* **Sway sampling** (F5-TTS): the solver's time steps are warped,
+  t = u + s · (cos(πu/2) − 1 + u), so that with s < 0 more of them fall early
+  in the flow, where the coarse structure of the mel is decided
+  (`--sway`, default 0).
+
 ### 3.6 Vocoder (`meiteilon/vocoder.py`)
 
 NVIDIA BigVGAN-v2, 24 kHz, 100 bands, 256× upsampling (MIT license), loaded
@@ -333,6 +351,34 @@ Training: AdamW (β 0.9/0.99, weight decay 0.01), peak learning rate 2e-4,
 mel frames ≈ 340 s of audio); bf16 (fp16 with loss scaling on GPUs without
 bf16); gradient clipping 1.0; EMA of the weights (0.9999) for validation,
 samples and export.
+
+### 3.8 Timing calibration (`meiteilon/calibrate.py`)
+
+Two biases of the timing predictors are fixed after training, from a few
+hundred validation recordings, in minutes and without retraining:
+
+* **Syllables come out short.** The duration predictor regresses log
+  durations, so it learns their conditional median, the geometric mean,
+  which lies below the arithmetic mean whenever the prediction is uncertain.
+  On the small CPU model (section 8) the predicted frames of the speech
+  tokens add up to 83 % of the aligned ones before rounding up and 90 %
+  after; whole utterances were 9 % shorter than the recordings.
+  `dur_scale` is the factor that makes the rounded predictions of the
+  tokens that cannot hold a pause add up to the aligned frames (1.117 there).
+* **Too few pauses.** Taking the most likely gap class at every space gives
+  fewer pauses than the speakers make: at most spaces "none" is the single
+  most likely class even where a pause is likely. On the same model 60 % of
+  spaces were predicted joined against 53 % in the recordings, and long
+  pauses were predicted at 8 % of spaces against 13 %. `break_bias` adds
+  offsets to the break logits, separately for spaces and for punctuation,
+  until every class is predicted as often as it occurs (prior matching):
+  pause F1 rises from 0.689 to 0.718 at spaces and from 0.649 to 0.702 at
+  punctuation, while class accuracy drops by under one point
+  (0.652 to 0.646).
+
+`python -m meiteilon.calibrate --ckpt ... --data_dir ...` writes both into the
+checkpoint (`meta["calibration"]`); synthesis and evaluation apply them by
+default (`--no_calibration` turns them off).
 
 ## 4. Variants (ablation ladder)
 
@@ -760,3 +806,10 @@ so more steps may be needed.
 * BigVGAN: Lee et al., 2023 (BigVGAN-v2 release, NVIDIA, 2024).
 * Praat: Boersma, 1993 (autocorrelation pitch); parselmouth: Jadoul et al., 2018.
 * Manipuri tone: Chelliah, *A Grammar of Meithei*, 1997.
+* Classifier-free guidance: Ho & Salimans, 2022. Voicebox: Le et al., 2023.
+  F5-TTS (sway sampling): Chen et al., 2024. CosyVoice: Du et al., 2024.
+* Global variance as an over-smoothing measure: Toda & Tokuda, 2007.
+* Probabilistic duration models: Mehta et al., Interspeech 2024 (arXiv:2406.05401).
+* Prior Meitei Mayek TTS: Irengbam et al., *Text-to-Speech System for Meitei Mayek
+  Script*, arXiv:2508.06870, 2025 (Tacotron 2 + HiFi-GAN, one speaker, 40 minutes,
+  ARPAbet mapping, no tone modelling; MOS 3.43).

@@ -32,6 +32,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from .calibrate import synthesis_calibration
 from .data.dataset import TOKEN_KEYS
 from .frontend.normalize import Chunk, NormalizedText, normalize_text
 from .frontend.tokenizer import ROLES, Tokenizer
@@ -125,6 +126,9 @@ class MeiteiLonTTS:
         self.break_names = break_names(len(self.cfg.model.break_ms) + 1) if self.cfg.model.phrasing else ()
         defaults = sampling_defaults(self.cfg.model.cfm_cond_drop)
         self.guidance, self.sway = defaults["guidance"], defaults["sway"]
+        # Timing calibration (meiteilon.calibrate), applied unless use_calibration is False.
+        self.calibration = synthesis_calibration(self.meta, self.device)
+        self.use_calibration = True
 
     # -- choices -----------------------------------------------------------------
     @property
@@ -182,7 +186,8 @@ class MeiteiLonTTS:
             n_syllables=torch.tensor([ts.n_syllables], device=d), length_scale=length_scale, n_steps=n_steps,
             temperature=temperature, prosody_temperature=prosody_temperature, tone_override=tone_override,
             solver=solver, break_override=break_override, break_temperature=break_temperature,
-            guidance=self.guidance if guidance is None else guidance, sway=self.sway if sway is None else sway)
+            guidance=self.guidance if guidance is None else guidance, sway=self.sway if sway is None else sway,
+            **(self.calibration if self.use_calibration else {}))
         out["log_mel"] = denormalize_mel(out["mel"][0].float(), self.meta)
         out["tokens"] = ts
         return out
@@ -304,6 +309,8 @@ def main() -> None:
                     help="force the gap after chosen words, e.g. '1:long,4:none' (word numbers from --explain)")
     ap.add_argument("--break_temperature", type=float, default=0.0,
                     help=">0 samples the gaps between words instead of taking the most likely ones")
+    ap.add_argument("--no_calibration", action="store_true",
+                    help="ignore the checkpoint's timing calibration (meiteilon.calibrate)")
     ap.add_argument("--seed", type=int, default=1234)
     ap.add_argument("--vocoder", default="nvidia/bigvgan_v2_24khz_100band_256x", help="HF repo, folder or 'none'")
     ap.add_argument("--vocoder_generator", default=None, help="fine-tuned BigVGAN generator (g_XXXXXXXX)")
@@ -324,6 +331,10 @@ def main() -> None:
 
     import soundfile as sf
     tts = MeiteiLonTTS(args.ckpt, args.vocoder, args.vocoder_generator, args.device)
+    tts.use_calibration = not args.no_calibration
+    if not tts.calibration:
+        print("[tts] this checkpoint has no timing calibration; python -m meiteilon.calibrate --ckpt ... "
+              "--data_dir ... adds one (slower, more natural timing)")
     kw = dict(speaker=args.speaker, style=args.style, length_scale=args.length_scale, n_steps=args.steps,
               temperature=args.temperature, prosody_temperature=args.prosody_temperature, seed=args.seed,
               solver=args.solver, breaks=args.breaks, break_temperature=args.break_temperature,

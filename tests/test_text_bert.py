@@ -49,7 +49,7 @@ def test_word_targets_on_vowels_only():
     wt = tp.word_targets(c, vocab)
     nuc = c["role"] == R_NUCLEUS
     assert (wt[~nuc] == tp.IGNORE).all()
-    words = np.array(c["words"])[c["word_idx"][nuc]]
+    words = np.array(tp.chunk_words(c))[c["word_idx"][nuc]]
     expected = [vocab.get(w, tp.IGNORE) for w in words]
     assert wt[nuc].tolist() == expected and 0 in expected and 1 in expected and tp.IGNORE in expected
 
@@ -66,7 +66,7 @@ def test_pretrain_cli_and_exclusion(tmp_path, monkeypatch):
     tp.main()
     model, ck = load_bert(out / "bert.pt")
     assert ck["step"] == 3 and ck["corpus"]["drops"]["excluded"] == 30
-    assert "ꯊꯛꯂꯤ" not in ck["words"] and "ꯆꯠꯂꯤ" in ck["words"]   # the excluded sentence's own word is unseen
+    assert "ꯊꯛꯂꯤ" not in tp.chunk_words(ck) and "ꯆꯠꯂꯤ" in tp.chunk_words(ck)   # the excluded sentence's own word is unseen
     assert ck["arch"]["n_symbols"] == len(PARSER_SYMBOLS) and model.mask_id == len(PARSER_SYMBOLS)
 
 
