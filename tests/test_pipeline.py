@@ -131,6 +131,39 @@ def test_timed_saves_and_sigterm(corpus: Path, tmp_path: Path, monkeypatch, caps
     assert signal.getsignal(signal.SIGTERM) is handler
 
 
+def test_intelligibility_during_training(corpus: Path, tmp_path: Path, monkeypatch):
+    """train.synth_asr: CER and WER logged at each synth step, best_asr.pt kept (stand-in vocoder and ASR)."""
+    import torch
+
+    import meiteilon.asr as asr_module
+    import meiteilon.train as train_module
+
+    class FakeVocoder:
+        sample_rate = 24000
+
+        def __call__(self, mel):
+            return torch.zeros(mel.shape[0], mel.shape[-1] * 256)
+
+    class FakeASR:
+        def __init__(self, *args, **kwargs):
+            self.source = "fake"
+
+        def transcribe(self, wav, sample_rate):
+            return "ꯑꯃ"
+
+    monkeypatch.setattr(train_module.SampleWriter, "_get_vocoder", lambda self: FakeVocoder())
+    monkeypatch.setattr(asr_module, "ManipuriASR", FakeASR)
+    out = tmp_path / "B_asr"
+    overrides = _train_overrides(corpus, out, steps=4) + ["train.synth_every=2", "train.synth_asr=true",
+                                                          "train.n_asr=2"]
+    train(load_config([str(CONFIGS / "B_parser.yaml"), str(CONFIGS / "debug_tiny.yaml")], overrides), device="cpu")
+    scores = _log(out, "asr")
+    assert [r["step"] for r in scores] == [2, 4]
+    assert all(0 < r["cer"] <= 1 and 0 < r["wer"] <= 1 for r in scores)
+    assert (out / "best_asr.pt").exists()
+    assert load_checkpoint(out / "last.pt")["best_cer"] == pytest.approx(min(r["cer"] for r in scores), abs=1e-6)
+
+
 @pytest.fixture(scope="module")
 def tones(corpus: Path, baseline: Path, tmp_path_factory) -> Path:
     out = tmp_path_factory.mktemp("tones")

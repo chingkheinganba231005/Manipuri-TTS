@@ -603,8 +603,14 @@ Training the model is one command:
 steps, with `train.tone_labels=assets/tone_lexicon.json` and
 `model.text_bert=assets/meiteilon_bert.pt`. Because the lexicon labels
 syllables from the text, the tone head is supervised from the first step,
-before any alignment exists. The research sequence below rebuilds the assets
-and the ablations:
+before any alignment exists. With `train.synth_asr` (on in `final.yaml`)
+every `synth_every` steps 24 validation sentences are synthesized as in use
+and scored by the Manipuri speech recognizer (section 7); the log gets
+`asr/cer` and `asr/wer`, and `best_asr.pt` keeps the weights with the lowest
+CER. Validation loss of a flow-matching decoder flattens early and says
+little about how the output sounds; the CER does, so it tells when the run
+has converged and can be stopped. The research sequence below rebuilds the
+assets and the ablations:
 
 | stage | command | output |
 |---|---|---|

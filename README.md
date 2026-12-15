@@ -71,6 +71,11 @@ in the notebook's appendix and in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), 
 Training saves `last.pt` every 30 minutes, every 10,000 steps and when it is stopped, and the same
 command continues from it. On Colab the runs folder lives on Google Drive.
 
+Every 10,000 steps the final run also prints `[asr] CER ... WER ...`: a Manipuri speech recognizer's
+error rates on 24 synthesized validation sentences (with the `[asr]` extra). `best_asr.pt` keeps the
+most intelligible weights. The recordings themselves score about CER 0.045, so once the CER stops
+falling the model has learned what it can, and the run can be stopped early.
+
 Any config value can be overridden: `--set train.max_frames_per_batch=20000 train.lr=1e-4`. A tiny
 model for checking the pipeline: add `configs/debug_tiny.yaml` after the variant's config.
 

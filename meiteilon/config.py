@@ -73,6 +73,8 @@ class TrainConfig:
     synth_every: int = 10000
     n_synth: int = 4                   # validation sentences rendered at each synth step
     synth_vocoder: str = "nvidia/bigvgan_v2_24khz_100band_256x"  # "none": save mels/plots only
+    synth_asr: bool = False            # at each synth step also score intelligibility (CER, WER) of n_asr validation
+    n_asr: int = 24                    # sentences with the Manipuri ASR (meiteilon.asr) and keep the best as best_asr.pt
     seed: int = 1234
     mas_backend: str = "auto"
 

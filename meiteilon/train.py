@@ -17,6 +17,8 @@ Files in <out_dir>:
     config.yaml        the resolved configuration
     last.pt            full state (model, EMA, optimizer, schedule, step)
     best.pt            EMA weights with the lowest validation loss
+    best_asr.pt        EMA weights with the lowest character error rate of the Manipuri
+                       ASR on validation sentences (train.synth_asr), checked every synth_every
     step_XXXXXXX.pt    EMA weights every save_every steps (the last keep_last)
     log.jsonl          training and validation metrics; TensorBoard logs in tb/
     samples/           mels, plots and audio of validation sentences
@@ -171,6 +173,8 @@ class SampleWriter:
         self.cfg, self.meta, self.out_dir, self.device = cfg, meta, out_dir / "samples", device
         self.vocoder = None
         self._vocoder_failed = cfg.train.synth_vocoder in ("", "none", None)
+        self.asr = None
+        self._asr_failed = not cfg.train.synth_asr
 
     def _get_vocoder(self):
         if self.vocoder is None and not self._vocoder_failed:
@@ -181,6 +185,35 @@ class SampleWriter:
                 print(f"[train] vocoder unavailable ({type(e).__name__}: {e}); samples will be mels only")
                 self._vocoder_failed = True
         return self.vocoder
+
+    def _get_asr(self):
+        if self.asr is None and not self._asr_failed:
+            try:
+                from .asr import ManipuriASR
+                self.asr = ManipuriASR(threads=2)
+            except Exception as e:  # onnx-asr not installed, no network...: keep training without it
+                print(f"[train] ASR unavailable ({type(e).__name__}: {e}); no intelligibility scores")
+                self._asr_failed = True
+        return self.asr
+
+    @torch.no_grad()
+    def intelligibility(self, model, dataset: TTSDataset, indices: list[int]) -> dict | None:
+        """Pooled CER and WER of the ASR's transcripts of these sentences, synthesized
+        as in use (predicted durations, fixed noise); None without ASR or vocoder."""
+        asr = self._get_asr()
+        voc = self._get_vocoder() if asr is not None else None
+        if asr is None or voc is None:
+            return None
+        from .asr import error_counts, pooled
+        counts = []
+        for i in indices:
+            batch = to_device(collate([dataset[i]]), self.device)
+            torch.manual_seed(1234)
+            res = model.synthesize(batch["tokens"], batch["x_lengths"], batch["speaker"], batch["style"],
+                                   n_syllables=batch["n_syllables"])
+            wav = voc(denormalize_mel(res["mel"][0].float(), self.meta)[None])[0].cpu().numpy()
+            counts.append(error_counts(dataset.rows[i]["text"], asr.transcribe(wav, voc.sample_rate)))
+        return pooled(counts)
 
     @torch.no_grad()
     def write(self, model, dataset: TTSDataset, indices: list[int], step: int, logger: Logger) -> None:
@@ -284,7 +317,7 @@ def train(cfg: Config, device: str | None = None) -> Path:
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: lr_factor(s, tc.warmup_steps, tc.max_steps, tc.min_lr_ratio))
     scaler = torch.amp.GradScaler("cuda", enabled=precision == "fp16")
-    step, epoch, best = 0, 0, math.inf
+    step, epoch, best, best_cer = 0, 0, math.inf, math.inf
 
     last = out / "last.pt"
     if last.exists():
@@ -297,6 +330,7 @@ def train(cfg: Config, device: str | None = None) -> Path:
         if ck.get("scaler"):
             scaler.load_state_dict(ck["scaler"])
         step, epoch, best = ck["step"], ck["epoch"], ck.get("best", math.inf)
+        best_cer = ck.get("best_cer", math.inf)
         seed_everything(tc.seed + step)
         print(f"[train] resumed from {last} at step {step}")
     else:
@@ -314,6 +348,7 @@ def train(cfg: Config, device: str | None = None) -> Path:
     logger = Logger(out)
     samples = SampleWriter(cfg, meta, out, dev)
     sample_idx = pick_sample_indices(val_set.rows, tc.n_synth)
+    asr_idx = pick_sample_indices(val_set.rows, tc.n_asr)
     print(f"[train] {n_params / 1e6:.1f}M trainable"
           + (f" + {n_frozen / 1e6:.1f}M frozen" if n_frozen else "") + f" parameters | device {dev} | precision {precision} | "
           f"train {len(train_set)} utts / {len(sampler)} batches | val {len(val_set)} utts")
@@ -327,7 +362,8 @@ def train(cfg: Config, device: str | None = None) -> Path:
         nonlocal t_saved, snapshot_step
         state = {"format": "meiteilon-tts-1", "model": model.state_dict(), "ema": ema.state_dict(),
                  "optimizer": opt.state_dict(), "scheduler": sched.state_dict(), "scaler": scaler.state_dict(),
-                 "step": step, "epoch": epoch, "best": best, "config": cfg.to_dict(), "meta": meta}
+                 "step": step, "epoch": epoch, "best": best, "best_cer": best_cer, "config": cfg.to_dict(),
+                 "meta": meta}
         warn_if_low_space(out, last.stat().st_size if last.exists() else 0)
         try:
             save_checkpoint(last, state)
@@ -415,6 +451,18 @@ def train(cfg: Config, device: str | None = None) -> Path:
 
                 if tc.synth_every and step % tc.synth_every == 0:
                     samples.write(ema.model, val_set, sample_idx, step, logger)
+                    scores = samples.intelligibility(ema.model, val_set, asr_idx)
+                    if scores is not None:
+                        logger.log(step, {"cer": scores["cer"], "wer": scores["wer"]}, "asr")
+                        print(f"[asr] step {step} | CER {scores['cer']:.4f} WER {scores['wer']:.4f} "
+                              f"({scores['n_utts']} validation sentences)", flush=True)
+                        if scores["cer"] < best_cer:
+                            best_cer = scores["cer"]
+                            try:
+                                save_checkpoint(out / "best_asr.pt",
+                                                inference_state(ema.state_dict(), cfg.to_dict(), meta, step))
+                            except OSError as e:
+                                print(f"[train] could not save best_asr.pt: {e}", flush=True)
                     logger.flush()
 
                 if step >= tc.max_steps:
