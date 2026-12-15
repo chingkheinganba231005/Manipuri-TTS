@@ -11,6 +11,9 @@ under a character 6-gram model of native Meitei Mayek text.
     python scripts/beng2mtei.py build-lm lm.json.gz wiki_meitei.txt transcripts.txt
     python scripts/beng2mtei.py convert lm.json.gz out.txt corpus.parquet ...   # or .txt files
     python scripts/beng2mtei.py filter lm.json.gz out.txt clean.txt --min_attested 0.6
+    # and back, for systems that read Bengali-script Manipuri
+    python scripts/beng2mtei.py build-reverse lm.json.gz rev.json.gz corpus.parquet
+    python scripts/beng2mtei.py to-beng meitei.txt bengali.txt --lexicon rev.json.gz
 
 `filter` keeps lines that are Meitei Mayek only (no leftover Latin or Bengali
 letters, no syllable broken by a stray sign), have at least 4 words of which at
@@ -227,6 +230,85 @@ def keep_line(line: str, lm: CharLM, min_attested: float = 0.6, min_words: int =
     return line if attested >= min_attested else None
 
 
+# ---------------------------------------------------------------- Meitei Mayek -> Bengali script
+# For systems trained on Bengali-script Manipuri (benchmarks). A word is looked
+# up in a lexicon built by converting a Bengali-script corpus (each Meitei Mayek
+# spelling keeps its most frequent Bengali source); other words go by rule:
+# dental and short-vowel letters, a coda letter before a consonant becomes a
+# conjunct (hasanta), and a final bare consonant is written with -া, as
+# Bengali-script Manipuri writes the suffixes -ba, -da, -na.
+M2B_CONS = {"ꯀ": "ক", "ꯈ": "খ", "ꯒ": "গ", "ꯘ": "ঘ", "ꯉ": "ঙ", "ꯆ": "চ", "ꯖ": "জ", "ꯓ": "ঝ", "ꯇ": "ত",
+            "ꯊ": "থ", "ꯗ": "দ", "ꯙ": "ধ", "ꯅ": "ন", "ꯄ": "প", "ꯐ": "ফ", "ꯕ": "ব", "ꯚ": "ভ", "ꯃ": "ম",
+            "ꯌ": "য়", "ꯔ": "র", "ꯂ": "ল", "ꯁ": "স", "ꯍ": "হ", "ꯋ": "ৱ"}
+M2B_CODA = {"ꯛ": "ক", "ꯜ": "ল", "ꯝ": "ম", "ꯞ": "প", "ꯟ": "ন", "ꯠ": "ত", "ꯡ": "ং", "ꯢ": "ই"}
+M2B_SIGNS = {"ꯥ": "া", "ꯤ": "ি", "ꯨ": "ু", "ꯦ": "ে", "ꯩ": "ৈ", "ꯣ": "ো", "ꯧ": "ৌ"}
+M2B_AFTER_A = {"ꯥ": "আ", "ꯤ": "ই", "ꯨ": "উ", "ꯦ": "এ", "ꯩ": "ঐ", "ꯣ": "ও", "ꯧ": "ঔ"}
+M2B_OTHER = {"ꯏ": "ই", "ꯎ": "উ", "ꯪ": "ং", "꯬": "", "꯫": "।", **{chr(0xABF0 + i): chr(0x09E6 + i) for i in range(10)}}
+
+
+def mtei_word_to_beng(word: str) -> str:
+    """One Meitei Mayek word in Bengali script, by rule."""
+    out, i, n = [], 0, len(word)
+    while i < n:
+        ch = word[i]
+        nxt = word[i + 1] if i + 1 < n else ""
+        if ch in M2B_CONS:
+            out.append(M2B_CONS[ch])
+            if nxt == "꯭":
+                out.append(HASANTA)
+                i += 1
+            elif nxt in M2B_SIGNS:
+                out.append(M2B_SIGNS[nxt])
+                i += 1
+            elif not nxt:
+                out.append("া")
+        elif ch == "ꯑ":
+            if nxt in M2B_AFTER_A:
+                out.append(M2B_AFTER_A[nxt])
+                i += 1
+            else:
+                out.append("অ")
+        elif ch in M2B_CODA:
+            if ch == "ꯠ" and not nxt:
+                out.append("ৎ")
+            else:
+                out.append(M2B_CODA[ch])
+                if ch not in "ꯡꯢ" and nxt in M2B_CONS:
+                    out.append(HASANTA)
+        else:
+            out.append(M2B_OTHER.get(ch, ch))
+        i += 1
+    return "".join(out)
+
+
+def mtei_to_beng(text: str, lexicon: dict | None = None) -> str:
+    """Meitei Mayek text in Bengali script: lexicon spellings where known, else by rule."""
+    lexicon = lexicon or {}
+
+    def sub(m):
+        w = m.group(0)
+        return lexicon.get(w) or lexicon.get(w.replace("ꯢ", "ꯏ")) or mtei_word_to_beng(w)
+    text = unicodedata.normalize("NFC", text)
+    return re.sub(r"[ꯀ-꯹]+", sub, text)
+
+
+def build_reverse_lexicon(texts, lm: "CharLM", min_count: int = 2) -> dict:
+    """Meitei Mayek spelling -> its most frequent Bengali-script source word in `texts`."""
+    counts: collections.Counter = collections.Counter()
+    for text in texts:
+        text = unicodedata.normalize("NFC", text.replace("\u200d", "").replace("\u200c", ""))
+        counts.update(BENG.findall(text))
+    cache: dict = {}
+    best: dict = {}
+    for b, c in counts.most_common():
+        if c < min_count:
+            break
+        m = choose(b, lm, cache)[0]
+        if m not in best:  # most_common order: the first source seen is the most frequent
+            best[m] = b
+    return best
+
+
 def _texts(path: str):
     if path.endswith(".parquet"):
         import pyarrow.parquet as pq
@@ -252,6 +334,14 @@ def main() -> None:
     f.add_argument("inp")
     f.add_argument("out")
     f.add_argument("--min_attested", type=float, default=0.6)
+    r = sub.add_parser("build-reverse", help="Meitei Mayek -> Bengali lexicon from a Bengali-script corpus")
+    r.add_argument("lm")
+    r.add_argument("out")
+    r.add_argument("inputs", nargs="+")
+    t = sub.add_parser("to-beng", help="Meitei Mayek text to Bengali script, one line per line")
+    t.add_argument("inp")
+    t.add_argument("out")
+    t.add_argument("--lexicon", default=None)
     args = ap.parse_args()
 
     if args.cmd == "build-lm":
@@ -279,6 +369,20 @@ def main() -> None:
         print(f"lines {n}  word tokens {tot}  attested {stats['known'] / max(1, tot):.3f}  "
               f"unique {stats['unique'] / max(1, tot):.3f} vocab {stats['vocab'] / max(1, tot):.3f} "
               f"lm {stats['lm'] / max(1, tot):.3f}")
+    elif args.cmd == "build-reverse":
+        lm = CharLM.load(args.lm)
+        lex = build_reverse_lexicon(itertools.chain.from_iterable(_texts(p) for p in args.inputs), lm)
+        with gzip.open(args.out, "wt", encoding="utf-8") as fh:
+            json.dump(lex, fh, ensure_ascii=False)
+        print("entries", len(lex))
+    elif args.cmd == "to-beng":
+        lex = {}
+        if args.lexicon:
+            with gzip.open(args.lexicon, "rt", encoding="utf-8") as fh:
+                lex = json.load(fh)
+        with open(args.inp, encoding="utf-8") as fin, open(args.out, "w", encoding="utf-8") as fout:
+            for line in fin:
+                fout.write(mtei_to_beng(line.rstrip("\n"), lex) + "\n")
     else:
         lm = CharLM.load(args.lm)
         seen, kept, total = set(), 0, 0

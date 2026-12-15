@@ -40,3 +40,26 @@ def test_lm_roundtrip_and_filter(tmp_path):
     assert b2m.keep_line("ꯑꯩ ꯌꯨꯝꯗ ꯨꯆꯠꯂꯤ ꯂꯩꯕꯥꯛ", lm2) is None                # a broken syllable
     assert b2m.keep_line("ꯑꯩ ꯌꯨꯝꯗ", lm2) is None                              # too short
     assert b2m.keep_line("ꯑꯩ ꯀꯀꯀ ꯈꯈꯈ ꯒꯒꯒ", lm2) is None                        # mostly unattested
+
+
+def test_mtei_to_beng_rules():
+    mtei_to_beng = b2m.mtei_to_beng
+    assert mtei_to_beng("ꯑꯃ") == "অমা"                 # final bare consonant keeps its -a
+    assert mtei_to_beng("ꯊꯣꯛꯀꯗꯕ") == "থোক্কদবা"       # coda before a consonant: conjunct
+    assert mtei_to_beng("ꯇ꯭ꯔꯦꯟ") == "ত্রেন"              # apun iyek: hasanta
+    assert mtei_to_beng("ꯌꯥꯝꯅ ꯐꯖꯩ꯫") == "য়াম্না ফজৈ।"
+    assert mtei_to_beng("ꯑꯣꯏꯕ ꯱꯲") == "ওইবা ১২"
+
+
+def test_mtei_to_beng_prefers_lexicon():
+    mtei_to_beng = b2m.mtei_to_beng
+    assert mtei_to_beng("ꯃꯅꯤꯄꯨꯔ ꯑꯃ", {"ꯃꯅꯤꯄꯨꯔ": "মণিপুর"}) == "মণিপুর অমা"
+
+
+def test_build_reverse_lexicon_keeps_most_frequent_source():
+    CharLM, build_reverse_lexicon = b2m.CharLM, b2m.build_reverse_lexicon
+    lm = CharLM()
+    for w in ["ꯃꯅꯤꯄꯨꯔ"] * 3:
+        lm.add(w)
+    lex = build_reverse_lexicon(["মণিপুর মণিপুর মনিপুর", "মণিপুর"], lm, min_count=1)
+    assert lex["ꯃꯅꯤꯄꯨꯔ"] == "মণিপুর"
