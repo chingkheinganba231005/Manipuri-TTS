@@ -234,7 +234,7 @@ wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", breaks={0: "
 | | |
 |---|---|
 | `python -m meiteilon.data.prepare_rasa` | downloads and prepares Rasa Manipuri: 24 kHz audio, BigVGAN mels, Praat F0, manifests, validation split, statistics |
-| `python -m meiteilon.data.quality` | scores every recording with UTMOS, for the quality classes (resumable) |
+| `python -m meiteilon.data.quality` | scores every recording with UTMOS, for the quality classes (resumable; `--max N` scores a fixed random sample, for a CPU) |
 | `python -m meiteilon.train` | training, with ASR checks and `best_asr.pt` |
 | `python -m meiteilon.calibrate` | calibrates a trained checkpoint on validation recordings: syllable-duration scale and pause rates; with `--tune`, also the decoder temperature, guidance and quality class with the lowest ASR error (docs, section 3.8) |
 | `python -m meiteilon.synthesize` | text to speech: `--speaker`, `--style`, `--quality`, forced gaps and tones |

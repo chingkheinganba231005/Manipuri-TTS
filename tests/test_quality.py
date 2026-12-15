@@ -5,7 +5,7 @@ import torch
 
 from meiteilon.calibrate import pick_quality, tuned_sampling
 from meiteilon.data.dataset import collate
-from meiteilon.data.quality import load_scores, quality_classes, residual_quality
+from meiteilon.data.quality import load_scores, quality_classes, residual_quality, score_corpus
 from meiteilon.frontend.tokenizer import ROLES, Tokenizer
 from meiteilon.model.acoustic import MeiteiLonModel
 from tests.test_model import make_batch, tiny_cfg
@@ -53,6 +53,32 @@ def test_load_scores(tmp_path):
     (tmp_path / "quality.json").write_text(json.dumps({"a": 3.5, "b": {"utmos": 4.1}, "c": None}))
     assert load_scores(tmp_path) == {"a": 3.5, "b": 4.1}
     assert load_scores(tmp_path / "missing") == {}
+
+
+def test_score_corpus_sample_is_fixed_and_extends(tmp_path, monkeypatch):
+    import soundfile as sf
+
+    import meiteilon.mos as mos
+
+    class FakeUTMOS:
+        def __init__(self, device="cpu"):
+            pass
+
+        def __call__(self, wav16):
+            return float(len(wav16)) / 16000
+
+    monkeypatch.setattr(mos, "UTMOS", FakeUTMOS)
+    (tmp_path / "wavs").mkdir()
+    with open(tmp_path / "train.jsonl", "w", encoding="utf-8") as fh:
+        for i in range(30):
+            sf.write(tmp_path / "wavs" / f"u{i}.wav", np.zeros(2400 * (i + 1), dtype="float32"), 24000)
+            fh.write(json.dumps({"id": f"u{i}", "wav": f"wavs/u{i}.wav"}) + "\n")
+    first = score_corpus(tmp_path, ("train",), max_clips=10, save_every=4)
+    assert len(first) == 10
+    assert all(abs(v - 0.1 * (int(k[1:]) + 1)) < 1e-3 for k, v in first.items())   # each clip's own score
+    more = score_corpus(tmp_path, ("train",), max_clips=20)
+    assert len(more) == 20 and set(first) <= set(more)   # a larger sample extends the first
+    assert load_scores(tmp_path) == more
 
 
 def test_model_quality_class_reaches_the_decoder_only():

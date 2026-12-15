@@ -74,8 +74,11 @@ def load_scores(data_dir: str | Path) -> dict[str, float]:
 
 
 def score_corpus(data_dir: str | Path, splits=("train", "val", "test"), device: str = "cpu",
-                 save_every: int = 500) -> dict:
-    """UTMOS of every recording in the manifests (resumes from an existing quality.json)."""
+                 save_every: int = 500, max_clips: int | None = None, seed: int = 0) -> dict:
+    """UTMOS of every recording in the manifests (resumes from an existing quality.json).
+
+    With `max_clips`, only that many, a random sample (the same for a given seed, so a larger
+    `max_clips` later extends it); the others stay unscored and train as the class "unknown"."""
     import soundfile as sf
 
     from ..mos import UTMOS, to16k
@@ -84,6 +87,8 @@ def score_corpus(data_dir: str | Path, splits=("train", "val", "test"), device: 
     out_path = root / QUALITY_FILE
     done = json.loads(out_path.read_text(encoding="utf-8")) if out_path.exists() else {}
     rows = [r for s in splits if (root / f"{s}.jsonl").exists() for r in read_manifest(root / f"{s}.jsonl")]
+    if max_clips is not None:
+        rows = [rows[i] for i in np.random.default_rng(seed).permutation(len(rows))[:max_clips]]
     todo = [r for r in rows if r["id"] not in done and (root / r["wav"]).exists()]
     if not todo:
         return done
@@ -102,10 +107,13 @@ def main() -> None:
     ap.add_argument("--data_dir", required=True)
     ap.add_argument("--splits", nargs="+", default=["train", "val", "test"])
     ap.add_argument("--device", default=None, help="default: cuda if available")
+    ap.add_argument("--max", type=int, default=None,
+                    help="score only this many clips, a fixed random sample (for a CPU; the rest train as 'unknown')")
+    ap.add_argument("--save_every", type=int, default=500)
     a = ap.parse_args()
     import torch
     dev = a.device or ("cuda" if torch.cuda.is_available() else "cpu")
-    scores = score_corpus(a.data_dir, a.splits, dev)
+    scores = score_corpus(a.data_dir, a.splits, dev, a.save_every, a.max)
     v = np.array(list(scores.values()))
     if len(v):
         print(f"[quality] {len(v)} clips: UTMOS mean {v.mean():.2f}, sd {v.std():.2f}, "
