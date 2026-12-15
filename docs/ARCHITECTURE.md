@@ -384,7 +384,9 @@ said or its timing. A fifth of the utterances are trained as class 0,
 "unknown", which is also what an unscored corpus gets. At synthesis the class
 is a choice: `calibrate --tune` speaks the tuning sentences as "unknown" and as
 the top two classes and keeps the one with the highest UTMOS whose CER stays
-within the tolerance of "unknown", so a class that does not help is never used.
+within the tolerance of "unknown" and whose gain over "unknown" passes the
+paired test of section 3.8, so a class that does not measurably help is never
+used.
 This follows generators conditioned on annotated or predicted recording
 quality: Parler-TTS's descriptions of the recording conditions (Lyth and King,
 2024), and Audiobox, whose training prompts carried a predicted quality score

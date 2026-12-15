@@ -132,6 +132,12 @@ def test_pick_quality_keeps_intelligibility():
     assert pick_quality(scores, 0.05)["quality"] == 5
     assert pick_quality([{"quality": 0, "cer": 0.1, "utmos": 3.9}, {"quality": 5, "cer": 0.1, "utmos": 3.7}],
                         0.01)["quality"] == 0
+    # with per-sentence scores, a class whose gain over "unknown" is within noise is not taken
+    noisy = [{"quality": 0, "cer": 0.10, "utmos": 3.5, "utmos_each": [3.5, 3.5, 3.5, 3.5]},
+             {"quality": 4, "cer": 0.10, "utmos": 3.6, "utmos_each": [4.2, 2.9, 4.0, 3.3]}]
+    assert pick_quality(noisy, 0.01)["quality"] == 0
+    steady = [dict(noisy[0]), dict(noisy[1], utmos_each=[3.61, 3.59, 3.6, 3.62])]
+    assert pick_quality(steady, 0.01)["quality"] == 4
     assert tuned_sampling({"calibration": {"temperature": 0.5, "guidance": 1.5, "quality": 4}}) == \
         {"temperature": 0.5, "guidance": 1.5, "quality": 4}
     assert tuned_sampling({}) == {}

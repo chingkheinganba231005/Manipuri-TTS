@@ -35,7 +35,8 @@ far more intelligible, a well-trained one much less so, which is why the
 choice is made per checkpoint. For a model trained with quality classes
 (model.quality_bins) the same sentences are then spoken as "unknown" and as
 the top two classes, and the class with the highest UTMOS whose CER stays
-within --tolerance of "unknown" is kept.
+within --tolerance of "unknown" and whose UTMOS gain over "unknown" passes the
+same paired test is kept (otherwise "unknown").
 
 The result goes into the checkpoint (meta["calibration"], the checkpoint is
 rewritten in place unless --out is given); meiteilon.synthesize and
@@ -205,10 +206,12 @@ def pick_setting(scores: list[dict], tolerance: float, utmos_margin: float = 0.0
     return max(better, key=lambda r: (r["utmos"], -r["cer"])) if better else best
 
 
-def pick_quality(scores: list[dict], tolerance: float) -> dict:
-    """Highest UTMOS among the quality classes whose CER is within tolerance of the "unknown" class's."""
+def pick_quality(scores: list[dict], tolerance: float, utmos_margin: float = 0.0) -> dict:
+    """Highest UTMOS among the quality classes whose CER is within tolerance of the "unknown" class's
+    and whose UTMOS gain over "unknown" is real (`utmos_gain_is_real`); otherwise "unknown"."""
     base = next((r for r in scores if r["quality"] == 0), min(scores, key=lambda r: r["cer"]))
-    ok = [r for r in scores if r["cer"] <= base["cer"] + tolerance]
+    ok = [r for r in scores if r is base or (r["cer"] <= base["cer"] + tolerance
+                                             and utmos_gain_is_real(r, base, utmos_margin))]
     return max(ok, key=lambda r: (r["utmos"], -r["quality"]))
 
 
@@ -229,7 +232,8 @@ def tune_quality(ckpt: Path, rows: list[dict], classes, temperature: float, guid
                           guidance=guidance, quality=q, seed=1234)
             counts.append(error_counts(r["text"], asr.transcribe(wav, sr)))
             mos.append(utmos(to16k(wav, sr)))
-        res = {"quality": int(q), **pooled(counts), "utmos": float(np.mean(mos))}
+        res = {"quality": int(q), **pooled(counts), "utmos": float(np.mean(mos)),
+               "utmos_each": [round(float(m), 4) for m in mos]}
         print(f"[tune] quality class {q}: CER {res['cer']:.4f} WER {res['wer']:.4f} UTMOS {res['utmos']:.3f}",
               flush=True)
         scores.append(res)
@@ -321,7 +325,7 @@ def main() -> None:
         if n_q > 0:
             classes = sorted({0, max(1, n_q - 1), n_q})
             qs = tune_quality(out, rows, classes, best["temperature"], best["guidance"], device, args.asr)
-            pick = pick_quality(qs, args.tolerance)
+            pick = pick_quality(qs, args.tolerance, args.utmos_margin)
             calib.update({"quality": pick["quality"], "tune_quality": qs})
             save_calibration(out, out, calib)
             print(f"[calibrate] quality class {pick['quality']} (UTMOS {pick['utmos']:.3f}, CER {pick['cer']:.4f})")
