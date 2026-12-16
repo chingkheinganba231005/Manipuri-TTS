@@ -916,22 +916,26 @@ The scores so far (`benchmark/results.json`):
 | MeiteiLon, small CPU model (4.8 M parameters), step 16k | 0.117 | 0.405 | 2.67 | 3.14 | 0.594 | 267 |
 | the same, step 16k, temperature 0.667 | 0.134 | 0.417 | 2.67 | 3.12 | 0.591 | 271 |
 | MeiteiLon, small CPU model (4.8 M parameters), step 20k | 0.098 | 0.386 | 2.70 | 3.16 | 0.647 | 247 |
+| MeiteiLon, small CPU model (4.8 M parameters), step 30k, temperature 0.667 | 0.092 | 0.360 | 2.81 | 3.13 | 0.643 | 255 |
 
 MeiteiLon samples with temperature 0.3 and guidance 1.5 unless the row says
 otherwise; temperature 0.667 is what the earlier tuning rule chose at step 16k
-(section 3.8).
+(section 3.8). At step 30k the current rule chose it too: on the 30 tuning
+sentences both temperatures had CER 0.076, and 0.667 was more natural by
+0.149 ± 0.035 UTMOS (paired standard error).
 
 The resynthesis row validates the pitch match: the same melody through the
-vocoder scores 0.994. Even the small model, 10,000 to 20,000 steps into the
+vocoder scores 0.994. Even the small model, 10,000 to 30,000 steps into the
 final run's 150,000, has the closest melody of the systems tested, by a wide
-margin (correlation 0.647 at step 20k, against 0.447 for OmniVoice and 0.359
-and 0.306 for the AI4Bharat systems). Its character error rate is level with
-OmniVoice's (0.098 against 0.096) and below the AI4Bharat systems' (0.124 for
-FastPitch), although its word error rate is still above OmniVoice's and
-FastPitch's (0.386 against 0.254 and 0.307). On naturalness it is between the
-two AI4Bharat systems and far below OmniVoice (2.70 against 3.96). It gains
-quickly: from step 10k to 16k to 20k the CER fell from 0.163 to 0.117 to
-0.098, and UTMOS rose from 2.56 to 2.67 to 2.70.
+margin (correlation 0.647 at step 20k and 0.643 at step 30k, against 0.447 for
+OmniVoice and 0.359 and 0.306 for the AI4Bharat systems). At step 30k it also
+has the lowest character error rate of all the systems (0.092, against 0.096
+for OmniVoice and 0.124 for FastPitch), although its word error rate is still
+above OmniVoice's and FastPitch's (0.360 against 0.254 and 0.307). On
+naturalness it is close to Parler-TTS and far below OmniVoice (2.81 against
+2.87 and 3.96). It gains quickly: from step 10k to 16k to 20k to 30k the CER
+fell from 0.163 to 0.117 to 0.098 to 0.092, and UTMOS rose from 2.56 to 2.67
+to 2.70 to 2.81 (the last at temperature 0.667).
 
 Its errors are mostly confusions of similar sounds, typical of an undertrained
 model. By speaker:
@@ -945,13 +949,14 @@ model. By speaker:
 | MeiteiLon step 10k | 0.138 | 0.191 | 2.80 | 2.33 |
 | MeiteiLon step 16k | 0.105 | 0.130 | 2.89 | 2.45 |
 | MeiteiLon step 20k | 0.088 | 0.108 | 2.82 | 2.58 |
+| MeiteiLon step 30k | 0.092 | 0.092 | 2.92 | 2.71 |
 
-On the female voice MeiteiLon is the most intelligible system (0.088,
-against 0.100 for OmniVoice and over 0.15 for the AI4Bharat systems). The
-male voice lags OmniVoice's and FastPitch's; the training data are balanced (10,889 male
-against 11,594 female utterances), and the male CER is the one falling faster
-(0.191 to 0.130 to 0.108, against FastPitch's 0.093), so the gap should close
-with training.
+On the female voice MeiteiLon is the most intelligible system (0.088 at step
+20k and 0.092 at step 30k, against 0.100 for OmniVoice and over 0.15 for the
+AI4Bharat systems). The male voice lagged OmniVoice's and FastPitch's, although
+the training data are balanced (10,889 male against 11,594 female
+utterances). Its CER fell faster (0.191 to 0.130 to 0.108 to 0.092), and at
+step 30k it is level with them (0.092 and 0.093).
 
 k2-fsa's OmniVoice (2026) is a zero-shot model for over 600 languages. Here it
 clones each Rasa speaker from one training recording of 7 to 8 seconds, heard
