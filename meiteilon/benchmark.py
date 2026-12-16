@@ -150,6 +150,7 @@ def main() -> None:
     s.add_argument("--guidance", type=float, default=None)
     s.add_argument("--quality", type=int, default=None, help="quality class (default: the checkpoint's tuned one)")
     s.add_argument("--seed", type=int, default=1234)
+    s.add_argument("--vocoder_generator", default=None, help="a fine-tuned BigVGAN generator (g_XXXXXXXX)")
     s.add_argument("--device", default="cpu")
     c = sub.add_parser("score", help="score folders of <id>.wav")
     c.add_argument("systems", nargs="*", help="name=folder")
@@ -169,7 +170,7 @@ def main() -> None:
         from .synthesize import MeiteiLonTTS
         out = Path(args.out)
         out.mkdir(parents=True, exist_ok=True)
-        tts = MeiteiLonTTS(args.ckpt, device=args.device)
+        tts = MeiteiLonTTS(args.ckpt, vocoder_generator=args.vocoder_generator, device=args.device)
         kw = {"n_steps": args.steps, "seed": args.seed}
         if args.temperature is not None:
             kw["temperature"] = args.temperature

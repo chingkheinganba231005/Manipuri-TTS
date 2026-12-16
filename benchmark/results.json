@@ -7645,5 +7645,22 @@
     "dur_ref": 9.589333333333334
    }
   ]
+ },
+ "meiteilon_full": {
+  "summary": {
+   "n": 40,
+   "cer": 0.066,
+   "wer": 0.269,
+   "utmos": 3.393,
+   "dnsmos_ovrl": 3.248,
+   "dnsmos_sig": 3.478,
+   "dnsmos_bak": 4.143,
+   "f0_corr": 0.674,
+   "f0_rmse_cents": 251.171,
+   "vuv_err": 0.09,
+   "dur_ratio": 1.016
+  },
+  "note": "The full model (42.9 M parameters) after its 150k-step GPU run: best_asr.pt (step 50k), calibrated, temperature 0.8, guidance 0.7, quality class 0. Summary as printed by the run (rounded to 3 decimals); the per-sentence rows stay in the run's own runs/bench/results.json.",
+  "rows": []
  }
 }

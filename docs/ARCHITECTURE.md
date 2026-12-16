@@ -912,15 +912,17 @@ The scores so far (`benchmark/results.json`):
 | AI4Bharat Indic-TTS FastPitch (Bengali script) | 0.124 | 0.307 | 2.38 | 3.08 | 0.359 | 324 |
 | AI4Bharat Indic Parler-TTS | 0.181 | 0.434 | 2.87 | 3.21 | 0.306 | 344 |
 | k2-fsa OmniVoice (zero-shot voice cloning) | 0.096 | 0.254 | 3.96 | 3.36 | 0.447 | 334 |
+| MeiteiLon, full model (42.9 M parameters), 150k-step GPU run, `best_asr.pt` (step 50k) | 0.066 | 0.269 | 3.39 | 3.25 | 0.674 | 251 |
 | MeiteiLon, small CPU model (4.8 M parameters), step 10k | 0.163 | 0.482 | 2.56 | 3.13 | 0.584 | 269 |
 | MeiteiLon, small CPU model (4.8 M parameters), step 16k | 0.117 | 0.405 | 2.67 | 3.14 | 0.594 | 267 |
 | the same, step 16k, temperature 0.667 | 0.134 | 0.417 | 2.67 | 3.12 | 0.591 | 271 |
 | MeiteiLon, small CPU model (4.8 M parameters), step 20k | 0.098 | 0.386 | 2.70 | 3.16 | 0.647 | 247 |
 | MeiteiLon, small CPU model (4.8 M parameters), step 30k, temperature 0.667 | 0.092 | 0.360 | 2.81 | 3.13 | 0.643 | 255 |
 
-MeiteiLon samples with temperature 0.3 and guidance 1.5 unless the row says
-otherwise; temperature 0.667 is what the earlier tuning rule chose at step 16k
-(section 3.8). At step 30k the current rule chose it too: on the 30 tuning
+The full model samples with what `calibrate --tune` chose for it,
+temperature 0.8 and guidance 0.7 (below). The demo model samples with
+temperature 0.3 and guidance 1.5 unless the row says otherwise; temperature
+0.667 is what the earlier tuning rule chose at step 16k (section 3.8). At step 30k the current rule chose it too: on the 30 tuning
 sentences both temperatures had CER 0.076, and 0.667 was more natural by
 0.149 ± 0.035 UTMOS (paired standard error).
 
@@ -969,6 +971,69 @@ therefore the gap the full model has to close, with nine times the parameters,
 150,000 steps, the quality classes (section 3.5) and the vocoder fine-tuned on
 its outputs.
 
+**The full model.** `configs/final.yaml` (42.9 M trainable parameters and
+the frozen 3.4 M-parameter MeiteiLon-BERT) trained for 150,000 steps on one
+A100 80 GB in bf16, over 22,483 training recordings, all quality-scored. On
+the benchmark it has the lowest character error rate of every system (0.066,
+against 0.096 for OmniVoice; the recordings score 0.049) and the closest
+melody by far (pitch correlation 0.674 and RMSE 251 cents, against 0.447 and
+334 for OmniVoice). Its word error rate is just above OmniVoice's (0.269
+against 0.254). Naturalness remains the gap: UTMOS 3.39, above Parler-TTS
+(2.87) and FastPitch (2.38) but below OmniVoice (3.96) and the recordings
+(3.81). Its audio quality matches the recordings' (DNSMOS 3.25). UTMOS rates
+OmniVoice above the real recordings, so the listening test is the final
+judge of naturalness.
+
+Calibration found the raw durations only 0.85 % fast (scale 1.0085; the demo
+model's were 9 % fast) and raised pause F1 from 0.716 to 0.731 at spaces and
+from 0.707 to 0.732 at punctuation. Of the 12 sampling settings (40
+validation sentences: CER 0.038 to 0.052, UTMOS 2.95 to 3.33), the tuner chose
+temperature 0.8 and guidance 0.7: CER 0.040, within 0.01 of the lowest
+(0.038 at temperature 0.3), and 0.27 UTMOS more natural. Without guidance
+every temperature lost intelligibility (CER 0.044 to 0.052). The quality
+classes made no measurable difference (UTMOS 3.330 for "unknown", 3.336 and
+3.365 for the two best classes, against a required gain of 0.05), so the
+model speaks as "unknown". With the recordings' timing, on all 300 test
+sentences, 79.5 % of the syllables fall into the recording's tone class; the
+recordings through the vocoder reach 98.6 % (and CER 0.041, WER 0.193).
+
+**The heads that guess from text overfit; the decoder does not.** Validation
+losses during the run, and the recognizer's error rates on 24 synthesized
+validation sentences:
+
+| step | 10k | 20k | 30k | 50k | 90k | 150k |
+|---|---|---|---|---|---|---|
+| ASR CER | 0.196 | 0.111 | 0.069 | 0.053 | 0.053 | 0.059 |
+| ASR WER | 0.533 | 0.408 | 0.292 | 0.246 | 0.233 | 0.271 |
+| decoder (flow matching) | 0.266 | 0.249 | 0.242 | 0.235 | 0.230 | 0.229 |
+| durations | 0.420 | 0.363 | 0.347 | 0.325 | 0.322 | 0.325 |
+| break head | 0.648 | 0.655 | 0.691 | 0.789 | 0.939 | 1.101 |
+| syllable pitch contours | 0.652 | 0.649 | 0.689 | 0.738 | 0.849 | 0.952 |
+| tone classes | 0.0240 | 0.0201 | 0.0195 | 0.0194 | 0.0255 | 0.0307 |
+
+The decoder improved to the end and the duration predictor to about step
+70k. The break head, the syllable pitch flow and the tone head were best at
+steps 10k, 14k and 36k (0.648, 0.644, 0.0178); after that their training
+losses kept falling while their validation losses rose. These three predict,
+from text, what the speaker happened to do in each training recording, and
+with 22,000 recordings and 150,000 steps (330 epochs) they learned the
+recordings rather than the rule. The recognizer was happiest at steps 50k and
+90k (CER 0.053 both); `best_asr.pt` is step 50k, where the heads had already
+drifted (break 0.789, contours 0.738).
+
+`scripts/refit_heads.py` repairs this without a new run. The break head reads
+the encoder's states detached, and the prosody module reaches the decoder
+only through the pitch contour it predicts, the kind of contour the decoder
+was trained on, so both can be retrained alone. The trained model computes,
+once, every head's inputs from the training and validation recordings, with
+the recordings' own alignment and pauses, as in training; each head is
+trained on those twice, onwards from its weights and from a fresh start, with
+dropout 0.3 and weight decay; the epoch with the lowest validation loss
+(measured with the same noise every time) is kept, and a head is replaced
+only if that beats the trained one by 0.01. The checkpoint is then
+calibrated again. A future run can keep each head's best-validation weights
+as it goes instead.
+
 ## 8. Compute and storage
 
 Disk: the processed corpus takes about 12.5 GB (wavs 8.8 GB, mels 3.4 GB).
@@ -1005,6 +1070,21 @@ or AVX512-BF16) `train.precision=bf16` now applies on the CPU as well:
 13 % faster per step for that model, with the same losses. Lower
 `train.max_frames_per_batch` if memory runs out; batches then hold less audio,
 so more steps may be needed.
+
+Fine-tuning BigVGAN (`scripts/prepare_bigvgan_finetune.py`): NVIDIA trained
+it with 32 segments of 65,536 samples spread over 8 GPUs, 4 per GPU. A batch
+of 8 on one GPU ran out of an A100's 80 GB, so the default is now 4 (2 on a
+24 GB GPU), with `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`.
+
+Library versions: the shipped tone classifier (`assets/tone_model.pkl`) is a
+scikit-learn logistic regression pickled with version 1.10, and scikit-learn
+1.6's own `predict_proba` cannot read it. `meiteilon.tone.features` evaluates
+it from its fitted weights, so any version that can unpickle it works.
+
+Inference on a CPU (2 threads of a 2.1 GHz Xeon, the full-size model): about
+1.9 s of acoustic model per second of speech at 32 decoder steps, 1.2 s at
+16 and 0.6 s at 8; the BigVGAN vocoder adds 2.0 s. A typical sentence of 4 s
+therefore takes about 15 s at 32 steps and 11 to 13 s at 16.
 
 ## 9. Known limits and open questions
 
