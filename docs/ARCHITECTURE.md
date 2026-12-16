@@ -208,7 +208,12 @@ loanword's ꯔ stayed short (86 ms against the recordings' 85). The token error
 rose a little (0.380 to 0.390): the split inside a syllable, which the
 alignment does not fix reliably anyway. The term closes about a third of the
 gap; the rest is left to the larger model. A larger predictor (five residual
-convolutions, 1.7 M parameters) only overfitted these recordings.
+convolutions, 1.7 M parameters) only overfitted these recordings. In the demo
+model's own training, resumed at step 24,679 with the term on, the native
+forms lengthened in 5,300 steps: median 88 to 102 ms after ꯧ and 92 to 100 ms
+after ꯩ (steps 24k and 30k, 13 and 10 words), while a medial ꯔ after ꯥ or ꯨ
+barely moved (77 to 80 and 81 ms). Before the term, more training had not
+helped (85 and 91 ms at step 20k).
 
 **Pauses go to spaces.** Left alone, MAS can settle into a wrong but stable
 state: the vowels next to a pause take the silence, their μ drifts towards

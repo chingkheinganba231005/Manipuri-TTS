@@ -171,16 +171,17 @@ rest on the full model, benchmarked the same way.
 
 Every 5,000 steps, a Manipuri speech recognizer transcribes 24 synthesized validation sentences:
 
-| step | 5,000 | 10,000 | 15,000 | 20,000 | 25,000 |
-|---|---|---|---|---|---|
-| CER | 0.461 | 0.233 | 0.156 | **0.130** | 0.140 |
-| WER | 0.846 | 0.592 | 0.429 | **0.388** | 0.392 |
+| step | 5,000 | 10,000 | 15,000 | 20,000 | 25,000 | 30,000 |
+|---|---|---|---|---|---|---|
+| CER | 0.461 | 0.233 | 0.156 | 0.130 | 0.140 | **0.128** |
+| WER | 0.846 | 0.592 | 0.429 | **0.388** | 0.392 | **0.388** |
 
 For comparison, the recordings themselves score CER 0.044 and WER 0.194 (60 test sentences). The
 character error rate fell from 0.46 to 0.13 in 15,000 steps. At step 25,000 it read 0.14, a
 difference of about the noise of 24 sentences (the 40-sentence benchmark above is the firmer
-measure). The run had just resumed, at step 24,679, with the syllable-duration term added. The final
-run logs the same numbers and keeps the best weights in `best_asr.pt`.
+measure). The run had just resumed, at step 24,679, with the syllable-duration term added. At step
+30,000 it reached 0.128, the lowest so far. The final run logs the same numbers and keeps the best
+weights in `best_asr.pt`.
 
 ## How it is validated
 
@@ -335,6 +336,8 @@ All of this was measured on the real corpus. The details and numbers are in
   * An extra loss on each syllable's total (`model.w_dur_syl`) lowered the syllable timing error on
     held-out recordings (0.216 to 0.209) and lengthened these syllables from 101 to 119 ms, while
     loanwords kept their short ꯔ. It is on in `configs/final.yaml`.
+  * In the demo model's own training, 5,300 steps with the loss lengthened these syllables from
+    about 90 to about 100 ms, while other ꯔ syllables barely changed.
 * **Recording quality varies within the corpus** (section 3.5).
   * The UTMOS of training clips has a standard deviation of 0.27, even within one speaker and style.
   * The quality classes are built on this.
