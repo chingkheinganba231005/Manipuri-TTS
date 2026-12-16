@@ -100,7 +100,9 @@ def main() -> None:
     ap.add_argument("--gta_ckpt", default=None, help="MeiteiLon TTS checkpoint: write GTA mels (gta mode)")
     ap.add_argument("--mels_dir", default=None,
                     help="where to write the GTA mels (default <out>/gta_mels; about 7 GB for all of Rasa)")
-    ap.add_argument("--batch_size", type=int, default=8, help="per run; 32 was used for pretraining on 8 GPUs")
+    ap.add_argument("--batch_size", type=int, default=4,
+                    help="per GPU. NVIDIA pretrained with 32 over 8 GPUs, i.e. 4 per GPU; 8 ran out of an A100's "
+                         "80 GB with 65,536-sample segments. On a 24 GB GPU (L4) use 2")
     ap.add_argument("--num_workers", type=int, default=4)
     ap.add_argument("--learning_rate", type=float, default=None, help="optional override")
     ap.add_argument("--gta_steps", type=int, default=32)
@@ -159,7 +161,8 @@ def main() -> None:
 
     lists = out / "filelists"
     q = lambda p: shlex.quote(str(p))  # noqa: E731
-    cmd = [f"cd {q(args.bigvgan_repo)} && python train.py",
+    # expandable_segments: less memory lost to fragmentation over a long run
+    cmd = [f"cd {q(args.bigvgan_repo)} && PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python train.py",
            f"--config {q(out / 'finetune_config.json')}",
            f"--input_wavs_dir {q(data_dir / 'wavs')}",
            f"--input_training_file {q(lists / SPLITS['train'])}",

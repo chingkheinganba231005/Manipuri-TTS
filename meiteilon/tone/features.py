@@ -90,6 +90,23 @@ def contour_features(contour: np.ndarray, start: np.ndarray, end: np.ndarray, vo
     return feats, valid, resid
 
 
+def predict_proba(model, x: np.ndarray) -> np.ndarray:
+    """Class posteriors of a fitted scikit-learn classifier. A logistic regression is evaluated here from its
+    fitted weights (sigmoid for two classes, softmax for more), because scikit-learn's own predict_proba
+    reads attributes that change between versions: the shipped model, pickled with 1.10, made 1.6's
+    predict_proba fail ("no attribute 'multi_class'"). Anything else (a Gaussian mixture) goes to the model."""
+    coef = getattr(model, "coef_", None)
+    if coef is None:
+        return model.predict_proba(x)
+    z = np.asarray(x, dtype=np.float64) @ np.asarray(coef, dtype=np.float64).T + np.asarray(model.intercept_)
+    if z.shape[1] == 1:
+        p1 = 1.0 / (1.0 + np.exp(-z[:, 0]))
+        return np.stack([1.0 - p1, p1], axis=1)
+    z = z - z.max(axis=1, keepdims=True)
+    e = np.exp(z)
+    return e / e.sum(axis=1, keepdims=True)
+
+
 class ToneClassifier:
     """The fitted mixture plus the feature scaling and cluster order."""
 
@@ -111,7 +128,7 @@ class ToneClassifier:
 
     def posteriors(self, feats: np.ndarray) -> np.ndarray:
         """[S, K] posteriors in label order."""
-        post = self.gmm.predict_proba((self.select(feats) - self.mean) / self.std)
+        post = predict_proba(self.gmm, (self.select(feats) - self.mean) / self.std)
         out = np.zeros_like(post)
         out[:, self.mapping] = post
         return out
