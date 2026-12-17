@@ -59,3 +59,34 @@ def test_benchmark_tables_match_results():
             assert cells[1:] == _expected(results[system]["summary"]), f"{doc.name}: row {cells[0]!r}"
             checked += 1
     assert checked >= 16
+
+
+# label in the paper's benchmark table (most specific first) -> system in results.json
+PAPER_SYSTEMS = [
+    ("before head refit", "meiteilon_full"),
+    ("MeiteiLon TTS", "meiteilon_polished_acoustic"),
+    ("through BigVGAN", "vocoder_resynthesis"),
+    ("Recordings", "recordings"),
+    ("FastPitch", "fastpitch"),
+    ("Parler", "parler"),
+    ("OmniVoice", "omnivoice"),
+]
+
+
+def test_paper_benchmark_table_matches_results():
+    results = json.loads((ROOT / "benchmark" / "results.json").read_text(encoding="utf-8"))
+    tex = (ROOT / "paper" / "main.tex").read_text(encoding="utf-8")
+    table = tex[tex.index(r"\label{tab:bench}"):]
+    table = table[:table.index(r"\end{tabular}")]
+    checked = 0
+    for line in table.splitlines():
+        if line.count("&") != 7:
+            continue
+        cells = [re.sub(r"\\textbf\{([^}]*)\}", r"\1", c).strip() for c in line.rstrip("\\ ").split("&")]
+        system = next((v for k, v in PAPER_SYSTEMS if k in cells[0]), None)
+        if system is None:
+            continue
+        numbers = ["" if c == "--" else c for c in cells[2:]]
+        assert numbers == _expected(results[system]["summary"]), f"paper: row {cells[0]!r}"
+        checked += 1
+    assert checked == 7

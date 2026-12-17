@@ -1,0 +1,760 @@
+% MeiteiLon TTS paper. Build with XeLaTeX:
+%   cd paper && latexmk -xelatex main.tex
+% (or: xelatex main && bibtex main && xelatex main && xelatex main)
+\documentclass[conference]{IEEEtran}
+
+\usepackage{fontspec}
+\usepackage{amsmath}
+\usepackage{unicode-math}
+\setmainfont{TeX Gyre Termes}
+\setsansfont{TeX Gyre Heros}
+\setmathfont{TeX Gyre Termes Math}
+\newfontfamily\mayekfont{NotoSansMeeteiMayek-Regular.ttf}[Path=fonts/, Scale=MatchLowercase]
+\newcommand{\mm}[1]{{\mayekfont #1}}
+
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={MeiteiLon TTS: Script-Native Speech Synthesis for Manipuri with Discovered Lexical Tone}, pdfauthor={Chingkheinganba Raj Kumar}}
+\usepackage{orcidlink}
+\usepackage{cite}
+
+\newcommand{\kappav}{\ensuremath{\kappa}}
+
+\begin{document}
+
+\title{MeiteiLon TTS: Script-Native Speech Synthesis\\for Manipuri with Discovered Lexical Tone}
+
+\author{\IEEEauthorblockN{Chingkheinganba Raj Kumar\,\orcidlink{0009-0002-2620-0281}}
+\IEEEauthorblockA{BEng (Artificial Intelligence and Data Science)\\
+School of Computing and Data Science, The University of Hong Kong\\
+Hong Kong SAR, China\\
+chingkheinganbaofficial@gmail.com\quad ORCID 0009-0002-2620-0281}}
+
+\maketitle
+
+\begin{abstract}
+Manipuri (Meiteilon) is a Tibeto-Burman language of Northeast India with two lexical tones,
+level and falling. Its native script, Meitei Mayek, has a sign for the falling tone, but
+writers almost never use it, so a synthesizer that reads ordinary text has to supply the tone
+itself. Earlier Manipuri synthesizers read the Bengali script or mapped Meitei Mayek onto an
+English phone set, and none of them, nor the recent multilingual models, treats tone as a
+target of its own. We present MeiteiLon TTS, which reads Meitei Mayek through a syllable parser
+and models lexical tone and phrasing explicitly. Tone classes are discovered from 42 hours of
+speech without tone annotation: syllable pitch contours are pooled by word, shrunk by their
+reliability and clustered, and a clustering is accepted only if it reproduces across
+independent halves of the corpus (Cohen's \kappav{}~$=0.55$, against $0.00$ for shuffled
+halves). The two classes have the shapes reported for Manipuri's level and falling tones and
+are released as a 4,900-word tone lexicon that supervises a tone head. Pauses between words
+are learned as gap classes without labels, and a flow-matching decoder generates the
+spectrogram. On 40 held-out sentences of the Rasa corpus, MeiteiLon TTS has the lowest
+character and word error rates of all Manipuri synthesizers we could run (4.5\% and 22.8\%,
+against 9.6\% and 25.4\% for the strongest alternative) and follows the speakers' melody far
+more closely (pitch correlation 0.674, against at most 0.447). On predicted naturalness it is
+second, behind a zero-shot model that hears a recording of the target speaker before every
+sentence. To our knowledge, it is the first Manipuri synthesizer that models lexical tone.
+\end{abstract}
+
+\begin{IEEEkeywords}
+speech synthesis, Manipuri, Meitei Mayek, lexical tone, low-resource languages, flow matching
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Manipuri, or Meiteilon, is the first language of about 1.76 million people in India, most of
+them in the state of Manipur \cite{census2011}. It is one of the 22 languages of the Eighth
+Schedule of the Indian Constitution and the official language of Manipur. From the eighteenth
+century onwards it was written mainly in the Bengali script. The older Meitei Mayek script was
+officially recognized again in 1980, has replaced the Bengali script in the state's schools,
+and in 2021 became the script of the official language by law, with the Bengali script
+allowed alongside it for a transitional period \cite{mlact2021}. A text-to-speech (TTS) system
+for Manipuri should therefore read Meitei Mayek, and it should read it the way the script
+works.
+
+Manipuri is a tone language. Descriptive and acoustic work recognizes two contrastive tones,
+usually called level and falling \cite{chelliah1997grammar,devi2021manito,devi2024thesis}:
+the falling tone starts higher and falls, while the level tone is lower and declines gently. Words
+such as \mm{ꯃꯤ} (``man'' with the falling tone, ``spider'' with the level tone) are
+distinguished by tone alone. Meitei Mayek has a falling-tone sign, Lum Iyek (\mm{꯬}), but in
+practice it is not written. In all transcripts of the Manipuri part of the Rasa corpus
+\cite{varadhan2024rasa,rasa2024hf} it occurs 17 times, every time as an abbreviation dot. A
+synthesizer that reads normal Manipuri text must therefore know the tone of each word, much as
+Japanese TTS must know the unwritten pitch accent of each word \cite{tachibana2020accent,
+park2022accent}. Japanese systems take it from large accent dictionaries. No such dictionary
+exists for Manipuri.
+
+Existing Manipuri synthesizers do not address this. Unit-selection and neural systems from
+the Indian TTS consortium and AI4Bharat were built on the IndicTTS data
+\cite{patil2013syllable,baby2016resources,kumar2023nextbillion,prakash2023asru}, and their
+released Manipuri models read the Bengali script. The only published system for Meitei Mayek maps the script to ARPAbet and
+trains Tacotron~2 on 40 minutes of one speaker, and its authors report that tonal
+characteristics were not well preserved \cite{irengbam2025meitei}. Large multilingual models
+such as Indic Parler-TTS \cite{indicparler2024,sankar2025rasmalai} and OmniVoice
+\cite{zhu2026omnivoice} read Meitei Mayek but learn tone, if at all, only implicitly.
+
+This paper describes MeiteiLon TTS, a synthesizer built around the structure of the script
+and of the language. Its contributions are:
+\begin{enumerate}
+\item a script-native frontend that parses Meitei Mayek into syllables (onset, nucleus,
+off-glide, coda) without romanization, a pronunciation lexicon or a detour through the
+Bengali script;
+\item a method that discovers lexical tone classes from speech alone, validates them by their
+reproducibility across independent halves of the corpus, and turns them into a 4,900-word
+tone lexicon; the classes match the acoustic description of Manipuri's level and falling
+tones \cite{devi2021manito};
+\item an acoustic model with explicit syllable-level tone and pitch-contour prediction,
+unsupervised phrasing at word boundaries, and an alignment guided by pauses and voicing;
+\item a benchmark of every Manipuri synthesizer we could run, scored by one protocol for
+intelligibility, naturalness, audio quality and pitch.
+\end{enumerate}
+On that benchmark MeiteiLon TTS is the most intelligible Manipuri synthesizer and the
+closest to the speakers' melody by a wide margin; a zero-shot model with a reference recording
+remains ahead on predicted naturalness. To our knowledge, MeiteiLon TTS is the first
+Manipuri synthesizer that models lexical tone, and on these objective measures it is the state
+of the art for the language. The code, the tone lexicon and the models are public
+\cite{meiteilon2026code}.
+
+\section{Related Work}
+
+\subsection{Speech synthesis for Manipuri}
+
+Manipuri was one of 13 languages in the Indian TTS consortium's syllable-based unit-selection
+framework \cite{patil2013syllable}, and the IndicTTS database \cite{baby2016resources}, about
+ten hours from each of a female and a male speaker, has been the basis of most later work.
+AI4Bharat trained FastPitch with HiFi-GAN on it for 13 languages and reported a Manipuri MOS
+of 3.30 against 4.58 for the recordings \cite{kumar2023nextbillion}; Prakash et al. trained
+FastSpeech~2 with signal-processing-aided alignments on the same data
+\cite{prakash2023asru}. The released Manipuri models of this line of work read the Bengali
+script. Irengbam et al. built the first
+system for Meitei Mayek \cite{irengbam2025meitei}: Tacotron~2 \cite{shen2018tacotron2} with a
+HiFi-GAN vocoder \cite{kong2020hifigan}, trained on 818 utterances (40 minutes) of one
+speaker, with the script mapped to an adapted ARPAbet. It reached a MOS of 3.43 with no
+comparison system. The paper notes that tone matters in Manipuri and that the falling tone has
+a written sign, but the system has no tone input, and the authors attribute the loss of tonal
+characteristics to the lack of explicit prosody modeling.
+
+More data has appeared since. IndicVoices-R \cite{sankar2024indicvoicesr} provides about 24
+hours of Manipuri speech enhanced from crowd-sourced recordings, and Rasa
+\cite{varadhan2024rasa,rasa2024hf} provides 51 hours of studio speech from two Manipuri
+speakers in neutral and expressive styles. Indic Parler-TTS \cite{indicparler2024}, trained on
+the Rasmalai collection \cite{sankar2025rasmalai} following Lyth and King
+\cite{lyth2024parler}, supports Manipuri with two named voices. OmniVoice
+\cite{zhu2026omnivoice} is a zero-shot model for over 600 languages that clones a voice from a
+short reference. Neither treats tone as a separate target.
+
+\subsection{Tone and accent in synthesis}
+
+Where the frontend can look tone up, from a pronunciation lexicon as in Mandarin or from the
+spelling as in Thai, it supplies tone symbols and the acoustic model learns their
+realization. Even then, neural models reproduce frequent tonal coarticulation patterns but do
+not reliably apply tone sandhi to new sentences \cite{zhu2020probing}, and recent Thai work
+adds a phoneme-tone BERT to the frontend to help \cite{geng2025thai}. Where tone or accent is
+unwritten, the usual answer is a dictionary: Japanese TTS relies on accent dictionaries, and
+much work goes into estimating accents for words the dictionary lacks
+\cite{tachibana2020accent,park2022accent}. The closest case to ours is Mizo, a Tibeto-Burman
+language whose orthography also leaves tone unmarked. Mohanta et al. trained Tacotron~2 and
+VITS \cite{kim2021vits} on about five hours of Mizo and measured tone errors by expert judgment, without modeling
+tone explicitly \cite{mohanta2026mizo}. Unsupervised clustering of pitch contours into tone
+categories was studied for Mandarin tone recognition by Levow \cite{levow2006unsupervised}. We
+are not aware of earlier TTS work that derives lexical tone labels from unannotated speech and
+conditions synthesis on them.
+
+\subsection{Phrasing, prosody and flow matching}
+
+Phrase breaks have long been predicted from text, originally from part-of-speech sequences
+\cite{taylor1998phrase}. ProsodyFM learns phrase breaks and terminal intonation without
+prosodic labels inside a flow-matching TTS model \cite{he2025prosodyfm}. Variance adaptors in
+FastSpeech~2 and FastPitch predict pitch per phone from text \cite{ren2021fastspeech2,
+lancucki2021fastpitch}, and PL-BERT showed that a phoneme-level BERT pretrained on text
+improves the prosody of the model that reads it \cite{li2023plbert}. For the acoustic model we
+follow the line of Glow-TTS, which introduced monotonic alignment search (MAS)
+\cite{kim2020glowtts}, and Matcha-TTS, which pairs it with a conditional flow-matching decoder
+\cite{mehta2024matcha,lipman2023flow,tong2024otcfm}. Classifier-free guidance
+\cite{ho2022cfg} is used by Voicebox, F5-TTS and CosyVoice \cite{le2023voicebox,
+chen2024f5tts,du2024cosyvoice}. Script-aware flow matching was recently applied to Kashmiri
+\cite{ashraf2026bolbosh}.
+
+\section{Reading Meitei Mayek}
+\label{sec:frontend}
+
+Meitei Mayek is an abugida. A consonant letter carries the inherent vowel /ə/; a vowel sign
+replaces it; eight Lonsum letters write syllable-final consonants; and Apun Iyek (\mm{꯭})
+removes the vowel to join consonants into a cluster. The frontend reads this structure
+instead of treating text as a stream of characters.
+
+The normalizer applies NFC, removes invisible characters, maps the Meetei Mayek Extensions
+block to core letters, reads Meitei and ASCII digits as Manipuri number words, and maps
+punctuation to four break types (major, question, exclamation, minor), with Cheikhei
+(\mm{꯫}) as the full stop. Characters outside the script are dropped and counted, never
+guessed. The syllable parser then assigns each letter a role. A bare consonant is an onset
+with the inherent vowel; the Atiya letter \mm{ꯑ} is an empty onset; \mm{ꯢ}, and \mm{ꯏ} or
+\mm{ꯎ} after a vowel, are off-glides; the other Lonsum letters and \mm{ꯪ} are codas. Of the
+consonants between two vowels, the last begins the next syllable, together with the one
+before it when the pair forms a cluster (a consonant with Y or W, or a stop, affricate or S
+with R or L); the rest are codas. Lum Iyek marks the syllable it follows.
+
+The output has one token per sound unit (onset, nucleus, off-glide, coda) over 41 symbols.
+Each token carries factorized features: its symbol, its role, its syllable's position in the
+word, and the Lum Iyek mark. Spaces and punctuation are tokens as well, so that the gaps
+between words have a place in the sequence (Section~\ref{sec:phrasing}). Over all of Manipuri
+Wikipedia in Meitei Mayek (26,853 lines, 771,817 words, 2.1 million syllables) the parser met
+no unknown symbol, and parsing its own output reproduces it.
+
+The parser keeps the inherent vowel after every bare consonant. In loanwords and names
+speakers often drop it, especially after \mm{ꯔ} and \mm{ꯁ}: \mm{ꯃꯅꯤꯄꯨꯔ} is
+``Manipur'', not ``Manipura''. We do not add a deletion rule, because the same letters keep
+the vowel in native forms such as \mm{ꯂꯩꯔꯕ}. Section~\ref{sec:vowels} shows that the
+duration model learns the difference from data.
+
+\section{Acoustic Model}
+\label{sec:model}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  node distance=2.2mm,
+  box/.style={draw=black!65, rounded corners=1.5pt, fill=black!5, align=center,
+              text width=50mm, inner sep=2.2pt, minimum height=6.2mm},
+  side/.style={draw=black!65, dashed, rounded corners=1.5pt, fill=white, align=center,
+               text width=21mm, inner sep=2pt, minimum height=6.2mm, font=\scriptsize},
+  arr/.style={-{Stealth[length=1.6mm]}, black!75, line width=0.5pt},
+]
+\node[box, fill=white] (text) {Meitei Mayek text};
+\node[box, below=of text] (fe) {\textbf{Normalizer and syllable parser}\\
+  onset, nucleus, off-glide, coda;\\ tokens for spaces and punctuation};
+\node[box, below=of fe] (enc) {\textbf{Conformer encoder}\\ 6 layers; speaker and style};
+\node[box, below=of enc] (phr) {\textbf{Phrasing and durations}\\
+  gap at each boundary: none, short or long;\\ MAS in training, predictors at inference};
+\node[box, below=of phr] (pros) {\textbf{Syllable prosody}\\
+  tone head (LEVEL, FALL);\\ flow matching over rhyme $\log F_0$ contours};
+\node[box, below=of pros] (dec) {\textbf{Flow-matching mel decoder}\\
+  ConvNeXt blocks with attention; guidance};
+\node[box, below=of dec] (voc) {\textbf{BigVGAN-v2 vocoder} (24\,kHz)};
+\node[box, fill=white, below=of voc] (wav) {speech};
+\node[side, right=3mm of enc] (bert) {MeiteiLon-BERT\\ pretrained, frozen};
+\node[side, right=3mm of pros] (lex) {tone lexicon\\ discovered (Sec.~\ref{sec:tone})};
+\foreach \a/\b in {text/fe, fe/enc, enc/phr, phr/pros, pros/dec, dec/voc, voc/wav}
+  \draw[arr] (\a) -- (\b);
+\draw[arr] (bert) -- (enc);
+\draw[arr] (lex) -- (pros);
+\draw[arr] (phr.west) -- ++(-2mm,0) |- (dec.west);
+\end{tikzpicture}
+\caption{MeiteiLon TTS at synthesis time. The encoder states and phrase embeddings reach the
+decoder directly (left arrow); the syllable prosody adds a frame-level pitch embedding. Dashed
+boxes are built before training and kept fixed.}
+\label{fig:arch}
+\end{figure}
+
+Fig.~\ref{fig:arch} gives an overview. The model has 42.9 million trainable parameters,
+plus 3.4 million in the frozen text BERT.
+
+\subsection{Encoder and alignment}
+
+The token features are embedded, summed with speaker and style embeddings, and passed through
+a six-layer Conformer \cite{gulati2020conformer} ($d=256$, four heads with rotary position
+embeddings \cite{su2024roformer}, convolution kernel 15). A linear layer gives a per-token
+mean $\mu$ in mel space. During training MAS \cite{kim2020glowtts} finds the most likely
+monotonic alignment of mel frames to tokens under a unit-variance Gaussian centred on $\mu$,
+and a duration predictor learns the aligned log durations without passing gradients back into
+the encoder. No external aligner or lexicon is used.
+
+Left alone, MAS settled into two stable but wrong states on Manipuri. First, the vowels next
+to a pause absorbed the silence, so space tokens never learned to hold pauses. Second, onset
+tokens took the start of the following vowel: with a small aligner on 3.7 hours of Rasa, the
+voiced share of the three thirds of K, T and P onsets was 0.33, 0.78 and 0.90, so the onsets
+averaged 107\,ms and the vowels 60\,ms. Both errors corrupt the pitch contours that tone
+discovery reads. We therefore add two costs to the MAS path score. Every frame inside a
+silence of at least 80\,ms (35\,dB below the utterance's loud frames) costs one nat per mel
+bin when aligned to a token that cannot hold a pause; only spaces, punctuation and sentence
+edges can. Every voiced frame aligned to a voiceless obstruent costs 0.5 nat per bin, and every
+unvoiced frame aligned to a vowel costs 0.1. The parser knows which tokens are voiceless
+obstruents, and the pitch tracker knows which frames are voiced. With these costs the voiced
+share of K, T and P onsets became 0.09, 0.00 and 0.00, onsets and vowels averaged 61\,ms and
+100\,ms, and the share of syllables voiced enough to measure a pitch contour rose from 52\% to
+81\%. Pauses stayed on word boundaries (96.7\% of sentence-internal silences).
+
+A second duration term scores the summed length of each syllable. In native forms such as
+\mm{ꯂꯩꯔꯕ} the tapped \mm{ꯔ} and its vowel share about 160\,ms, but the alignment divides
+the syllable between them inconsistently, and per-token regression added up to syllables that
+were too short (84\,ms in an early model). The syllable term lengthened them from 101 to
+119\,ms in a controlled test and lowered the held-out syllable timing error from 0.216 to
+0.209, while loanword \mm{ꯔ} stayed short.
+
+\subsection{Phrasing}
+\label{sec:phrasing}
+
+Written Manipuri puts a space between every pair of words, but speakers group words into
+phrases and pause between some of them only. A duration predictor trained with a squared error
+averages these cases into the same medium gap everywhere, which sounds like a list being read.
+We give every space and punctuation token a gap class: \emph{none} if its aligned length is
+under 80\,ms, \emph{short} from 80 to 300\,ms, and \emph{long} above. The classes come from the
+alignment, so no annotation is needed. A break predictor (two convolutions over detached
+encoder states) learns them with a cross-entropy loss. A phrase ends at punctuation and at
+every gap with a pause; each boundary gets an embedding of its class and each word an
+embedding of its position in the phrase, counted from both ends. These are added to the
+states read by the duration predictor, the syllable prosody and the decoder, so the model can
+learn the quick delivery inside a phrase, lengthening before a pause and the pitch reset after
+it. At inference the predicted classes are used, and each boundary's duration is kept within
+its class's range so that the chosen class is what is heard.
+
+\subsection{Syllable prosody and tone}
+\label{sec:prosody}
+
+Tone in Manipuri belongs to the syllable, and its pitch is carried by the rhyme. From the
+durations, every rhyme gets a frame span; its speaker-normalized $\log F_0$, with unvoiced
+frames interpolated, is sampled at four evenly spaced points. This four-point contour is the
+prosody target. Syllable states are formed by pooling the encoder states of the whole syllable
+and of its rhyme, and are passed through a two-layer Conformer over syllables. A tone head
+classifies each syllable into one of $K=2$ tone classes, trained on labels from the tone
+lexicon of Section~\ref{sec:tone} where a word has one; its embedding conditions the contour
+model. The contours of all syllables of an utterance are generated together by conditional
+flow matching (a three-layer transformer with adaptive LayerNorm, ten Euler steps), which
+samples a plausible contour rather than the flat average a regression would give. The contour
+is rendered to frames by linear interpolation, embedded and added to the decoder's
+conditioning. In training the decoder sees the recorded contour in the same form, so its
+inputs at training and synthesis match. Any tone label can be overridden at synthesis.
+
+\subsection{Text BERT}
+
+Forty hours of speech contain few of the language's words: Rasa's training transcripts hold
+89,000 word forms, most of them once. Following PL-BERT \cite{li2023plbert}, MeiteiLon-BERT is a
+four-layer Conformer ($d=192$, 3.4 million parameters) over exactly the TTS model's tokens,
+pretrained on Manipuri Wikipedia and the Rasa training transcripts (about seven million
+tokens, with all validation and test sentences removed). It predicts the sounds of masked
+words and, from every syllable's vowel, which of the 8,000 most frequent words the syllable
+belongs to. In the TTS model it is frozen and enters the encoder through a linear projection
+initialized at zero.
+
+\subsection{Decoder and vocoder}
+
+The mel decoder is trained by optimal-transport conditional flow matching
+\cite{lipman2023flow,tong2024otcfm,mehta2024matcha}. Given noise $x_0$, the target mel $x_1$
+and $x_t=(1-t)x_0+t x_1$, a network $v_\theta$ is trained to predict $x_1-x_0$ from $x_t$, $t$
+and the conditioning $c$ (the aligned $\mu$, the aligned encoder states and the pitch
+embedding). The network is ten ConvNeXt blocks \cite{liu2022convnext} ($d=384$) with
+self-attention after every second block, and time, speaker and style enter every block through
+adaptive LayerNorm \cite{peebles2023dit}. In a fifth of the training utterances $c$ is set to
+zero, so the same network also learns an unconditional field, and synthesis follows
+classifier-free guidance \cite{ho2022cfg},
+\begin{equation}
+v = v_\theta(x_t,t,c) + w\,\bigl(v_\theta(x_t,t,c)-v_\theta(x_t,t,\varnothing)\bigr),
+\end{equation}
+integrated in 32 Euler steps from noise scaled by a temperature. The 100-band log-mel is
+turned into a waveform by the pretrained BigVGAN-v2 vocoder at 24\,kHz \cite{lee2023bigvgan}.
+
+\subsection{Training and calibration}
+\label{sec:training}
+
+The training loss is
+\begin{equation}
+\begin{split}
+\mathcal{L}={}&\mathcal{L}_{\text{dur}}+\mathcal{L}_{\text{syl}}+\mathcal{L}_{\text{prior}}
++\mathcal{L}_{\text{cfm}}\\
+&+\mathcal{L}_{\text{break}}+\mathcal{L}_{\text{pros}}+0.3\,\mathcal{L}_{\text{tone}},
+\end{split}
+\end{equation}
+the token and syllable duration errors, the Gaussian prior likelihood under $\mu$, the decoder's
+flow-matching loss, the gap-class cross-entropy, the contour flow-matching loss and the tone
+cross-entropy on labelled syllables. We train for 150,000 steps on one A100 GPU in bfloat16
+with AdamW \cite{loshchilov2019adamw} (peak learning rate $2\times10^{-4}$, 2,000 warm-up
+steps, cosine decay to 10\%), batches of 32,000 mel frames (about 340\,s of audio) and an
+exponential moving average of the weights (0.9999).
+
+Three settings are fixed after training on validation sentences, in minutes and without
+retraining. A duration scale corrects the bias of regressing log durations, which predicts a
+geometric rather than an arithmetic mean. Offsets on the break logits make each gap class as
+frequent as in the recordings, since taking the most likely class at every space gives too few
+pauses. Finally, the sampling temperature and guidance strength are chosen on 40 validation
+sentences by the character error rate of a speech recognizer, and a setting with a slightly
+higher error is preferred only if its predicted naturalness is higher by more than twice the
+standard error of the paired per-sentence differences. Section~\ref{sec:dynamics} adds a
+fourth step that refits two prediction heads.
+
+\section{Discovering Lexical Tone}
+\label{sec:tone}
+
+The tone head needs labels that the text does not give. We obtain them from the recordings in
+five steps.
+
+\emph{Alignment and contours.} A smaller model of the same design without the prosody
+modules (2.2 million parameters, trained for 12,000 steps) aligns all 22,941 training and
+validation utterances (42.2 hours). Each rhyme's four-point contour is measured in semitones
+relative to the speaker's mean $F_0$ \cite{boersma1993praat,jadoul2018parselmouth}, and each
+spoken phrase's declination line is subtracted.
+
+\emph{Context removal.} Only syllables from neutral styles that do not end a phrase are used.
+The effects of speaker, style, vowel, coda, onset class, position in the word and position in
+the sentence are removed by least squares. These are main effects only, so they cannot absorb
+the pitch of a particular word.
+
+\emph{Pooling by word.} A single syllable's pitch in read speech mixes tone, intonation and
+phonetic effects, and on its own says little. We group occurrences by (word, syllable index).
+For a feature with between-group variance $\sigma_b^2$ and within-group variance $\sigma_w^2$,
+the intraclass correlation \cite{shrout1979icc} gives the reliability of a group mean over $n_g$
+occurrences, and the mean is shrunk towards zero accordingly,
+\begin{equation}
+\hat m_g = \frac{n_g\sigma_b^2}{n_g\sigma_b^2+\sigma_w^2}\,\bar x_g ,
+\end{equation}
+so a word heard twice counts for less than one heard fifty times.
+
+\emph{Clustering with a reproducibility test.} Groups heard at least five times are clustered.
+Several feature sets, $k$-means and a diagonal Gaussian mixture are tried. To choose among
+them, and to decide whether there are lexical classes at all, every group's occurrences are
+split at random into two halves, each half is clustered on its own, and the agreement of the
+two labelings is measured with Cohen's \kappav{} \cite{cohen1960kappa} and compared with
+halves whose group identities are shuffled. This is repeated over eight splits.
+
+\emph{Naming and labeling.} With $K=2$, the class whose contours start higher and fall more is
+named FALL and the other LEVEL, following ManiTo \cite{devi2021manito}. Every occurrence of a
+labelled word receives its class.
+
+\begin{table}[t]
+\centering
+\caption{Lexical tone discovery on 42.2 hours of Rasa Manipuri}
+\label{tab:tone}
+\begin{tabular}{@{}lr@{}}
+\toprule
+(word, syllable) groups heard 5 or more times & 10,199 \\
+intraclass correlation: height, local height, slope & 0.283, 0.280, 0.106 \\
+chosen clustering & $k$-means, $K=2$ \\
+split-half \kappav{} (8 splits) & $0.548\pm0.005$ \\
+split-half \kappav{}, shuffled groups & $-0.003$ \\
+words in the lexicon & 4,900 \\
+syllables labelled: training / test transcripts & 59\% / 58\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/tone_contours.pdf}
+\caption{Mean rhyme contours of the two discovered classes (voiced syllables of neutral
+styles, after removing each phrase's declination), with the share of labelled syllables.}
+\label{fig:contours}
+\end{figure}
+
+Table~\ref{tab:tone} summarizes the result. Every candidate clustering reproduced across
+halves (\kappav{} between 0.41 and 0.55), while shuffled halves stayed within $\pm0.01$ of
+zero. An earlier attempt that clustered single syllables found a level and a falling class,
+but its labels were no more consistent across repeated words than shuffled labels (0.846
+against 0.863): tone in connected speech became visible only once occurrences were pooled by
+word. The alignment guides of Section~\ref{sec:model} also matter here; on the 3.7-hour slice
+they raised the number of usable groups from 640 to 999 and the split-half \kappav{} from 0.45
+to 0.48.
+
+Fig.~\ref{fig:contours} shows the two classes. LEVEL (56\% of labelled syllables) lies below
+the speaker's mean and declines gently; FALL (44\%) starts about 1.2 semitones higher, stays
+high and drops 0.5 semitones within the rhyme. This is the pattern ManiTo describes for
+isolated words, where the falling tone starts higher, stays high and then falls steeply,
+while the level tone is lower and declines gently \cite{devi2021manito}. The sizes differ:
+in ManiTo the two tones start 6.6 (male) and 3.2 (female) semitones apart. Connected read
+speech reduces tonal excursions, and part of a fall may continue into the next syllable.
+
+ManiTo's minimal pairs are homographs, so a lexicon of spellings can only follow the word that
+dominates the corpus. The spelling \mm{ꯃꯤ} is labelled FALL, the tone of ``man'', which is
+very likely its dominant reading, and the syllable is FALL in four of the five frequent words
+that contain it (for example \mm{ꯃꯤꯑꯣꯏ} ``person'' and \mm{ꯃꯤꯌꯥꯝ} ``people''). The
+spelling \mm{ꯆꯥ}, most likely ``tea'' in this corpus, is labelled LEVEL, the tone of
+``tea''. Because Manipuri is agglutinative we also checked whether a root
+keeps its class when suffixes follow. Over 3,786 root and suffixed-word pairs in the lexicon,
+the root's syllables agree in 67.5\% of 5,271 comparisons against 52.3\% by chance
+(\kappav{}~$\approx0.32$), well below the labels' own reproducibility. Labeling unseen words
+from their roots would therefore add noise, and the lexicon does not do it.
+
+\section{Experimental Setup}
+\label{sec:setup}
+
+\emph{Data.} We use the Manipuri part of Rasa \cite{varadhan2024rasa,rasa2024hf}, licensed
+CC-BY-4.0: a female speaker (27.5 hours, 13,516 utterances) and a male speaker (23.6 hours,
+12,579 utterances), recorded at 48\,kHz in neutral reading, conversation, commands, names and
+the six Ekman emotions. Audio is resampled to 24\,kHz and only leading and trailing silence
+is trimmed, since internal pauses carry phrasing. The official test split is never used for
+training or for building the tone lexicon or the BERT; 2\% of the training split, stratified
+by speaker and style, is kept for validation, which leaves 22,483 training utterances (about
+41 hours). Large TTS corpora are screened with a speech recognizer \cite{he2024emilia}; to
+check Rasa's transcripts in the same way, a Manipuri recognizer transcribed 6,033 training
+utterances from every style; their pooled character error rate was 3.8\%, close to the test
+recordings' 4.4\%, and only 0.13\% of utterances of at least 20 letters looked misread, so nothing
+was filtered.
+
+\emph{Systems.} We compare with every other Manipuri synthesizer we could run. \emph{Indic-TTS
+FastPitch} is AI4Bharat's FastPitch with HiFi-GAN \cite{kumar2023nextbillion}, with its own
+female and male IndicTTS voices; it reads the Bengali script, so the test sentences were
+converted from Meitei Mayek, 75\% of the words through a lexicon built from Rasa's parallel
+spellings and the rest by rule. \emph{Indic Parler-TTS} \cite{indicparler2024} reads Meitei
+Mayek and speaks with its recommended Manipuri voices, Laishram (female) and Ranjit (male),
+selected by text description. \emph{OmniVoice} \cite{zhu2026omnivoice} reads Meitei Mayek and
+clones each Rasa speaker from one training recording of 7 to 8 seconds, heard before every
+sentence. We could not run IIT Madras's released FastSpeech~2 model for Manipuri, whose
+frontend sends every word outside its pronunciation dictionary through a parser that we could
+not install, and we found no released model of the Meitei Mayek system of Irengbam et al.
+\cite{irengbam2025meitei}.
+
+Several conditions favour one system or another and should be kept in mind. Indic
+Parler-TTS was trained on data that includes Rasa, possibly these very sentences. OmniVoice
+hears the target speaker before each sentence, whereas MeiteiLon TTS learned the same speakers
+in training. FastPitch speaks different voices from the recordings, which the pitch measure
+below tolerates, and reads a machine conversion. OmniVoice's model weights are licensed for
+non-commercial use only.
+
+\emph{Test sentences and metrics.} The benchmark uses 40 sentences from the Rasa test split,
+20 per speaker, from every style, 4 to 20 words long (10.5 on average). Intelligibility is
+measured by AI4Bharat's IndicConformer recognizer for Manipuri \cite{javed2024indicvoices},
+which writes Meitei Mayek; character error rate (CER, ignoring spaces, since writers split
+suffixes and compounds differently) and word error rate (WER) are pooled over the sentences.
+Naturalness is predicted by UTMOS \cite{saeki2022utmos} and audio quality by DNSMOS P.835
+(overall) \cite{reddy2022dnsmos}. For pitch, synthesis and recording of the same sentence are
+aligned by dynamic time warping on MFCCs; on frames voiced in both, $\log F_0$ with each
+contour's mean removed is compared by correlation and by root-mean-square error in cents.
+Removing the mean makes the measure insensitive to voice and key, so it scores the shape of the
+melody, which is what carries tone and intonation. The recordings and their resynthesis
+through the vocoder are scored as references. Every system is scored by the same code.
+
+\section{Results}
+
+\subsection{Comparison with other Manipuri synthesizers}
+
+\begin{table*}[t]
+\centering
+\caption{Benchmark on 40 Rasa test sentences. Lower is better for CER, WER and pitch RMSE;
+higher for UTMOS, DNSMOS and pitch correlation. Best synthesizer in bold.}
+\label{tab:bench}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+System & Input script & CER & WER & UTMOS & DNSMOS & Pitch corr. & Pitch RMSE (cents) \\
+\midrule
+Recordings & -- & 0.049 & 0.240 & 3.81 & 3.25 & -- & -- \\
+Recordings through BigVGAN-v2 & -- & 0.050 & 0.249 & 3.80 & 3.25 & 0.994 & 24 \\
+\midrule
+Indic-TTS FastPitch \cite{kumar2023nextbillion} & Bengali & 0.124 & 0.307 & 2.38 & 3.08 & 0.359 & 324 \\
+Indic Parler-TTS \cite{indicparler2024} & Meitei Mayek & 0.181 & 0.434 & 2.87 & 3.21 & 0.306 & 344 \\
+OmniVoice, zero-shot \cite{zhu2026omnivoice} & Meitei Mayek & 0.096 & 0.254 & \textbf{3.96} & \textbf{3.36} & 0.447 & 334 \\
+\midrule
+MeiteiLon TTS & Meitei Mayek & \textbf{0.045} & \textbf{0.228} & 3.36 & 3.27 & \textbf{0.674} & \textbf{249} \\
+\quad before head refit (step 50k) & Meitei Mayek & 0.066 & 0.269 & 3.39 & 3.25 & 0.674 & 251 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:bench} gives the results. MeiteiLon TTS is the step-150k model with its pause and
+pitch heads refitted (Section~\ref{sec:dynamics}), sampled at temperature 0.8 with guidance
+1.5 as chosen on validation sentences; the second row is the checkpoint the training run kept
+for its lowest recognition error, at step 50k.
+
+MeiteiLon TTS has the lowest error rates of all systems: a CER of 4.5\% against 9.6\% for
+OmniVoice, 12.4\% for FastPitch and 18.1\% for Parler-TTS, and a WER of 22.8\% against 25.4\%,
+30.7\% and 43.4\%. The recognizer even makes slightly fewer errors on it than on the recordings
+(4.9\% and 24.0\%). This should not be read as more natural speech: careful, evenly paced
+synthetic speech can be easier for a recognizer than a real speaker. The gap in melody is
+larger. The pitch contours of MeiteiLon TTS correlate 0.674 with the speaker's on the same
+sentence, against 0.447 for OmniVoice and 0.359 and 0.306 for the AI4Bharat systems, and they
+are 85 cents closer than OmniVoice's in RMSE. The resynthesis row confirms the measure, as the
+same melody through the vocoder scores 0.994.
+
+On predicted naturalness MeiteiLon TTS is second. Its UTMOS of 3.36 is above Parler-TTS and
+FastPitch but below OmniVoice (3.96) and the recordings (3.81), and its DNSMOS (3.27) is
+level with the recordings' and below OmniVoice's (3.36). UTMOS rates OmniVoice above the real
+recordings, so these scores are an imperfect guide for Manipuri, but we treat naturalness as the
+remaining gap. The vocoder is not the cause: resynthesis through BigVGAN-v2 loses almost
+nothing (CER 5.0\%, UTMOS 3.80), so the gap lies in the spectrograms the acoustic model
+produces. OmniVoice's sentences are also 11\% shorter than the speakers' own, while those of
+MeiteiLon TTS are 0.6\% longer.
+
+\subsection{Tone}
+
+To measure tone directly we synthesized all 300 sentences of a test subset with the
+recordings' durations, so that syllables line up, and classified every syllable's synthesized
+and recorded contour with a logistic regression trained on the discovered classes. The
+synthesized syllable falls into the same class as the recorded one in 79.5\% of cases. The
+recordings resynthesized through the vocoder reach 98.6\%, the ceiling of this measure.
+
+Tone labels help most where the model can learn them. In a controlled comparison of two
+aligner-sized models trained for 10,000 steps on the full corpus with the same seed, adding the
+text BERT halved the tone head's validation loss (0.051 against 0.121) and raised the share of
+syllables for which the tone head picks the lexicon's class from 96.9\% to 99.0\%; the
+validation losses of durations, contours and gap classes were all slightly lower as well. The
+gain came from words in the lexicon. For words that never occur in the training transcripts,
+the tone cannot be read off the spelling: a linear probe trained on 80\% of the lexicon's
+words and tested on the rest reaches an AUC of only 0.61 from the BERT's features and 0.65 from
+a randomly initialized copy. In the test split 13\% of syllables belong to such words.
+
+\subsection{Phrasing}
+
+On 400 test sentences, the gaps predicted by an aligner-sized model match the speakers'
+pauses with an F1 of 0.69, while pausing only at punctuation reaches 0.113, because most of the
+speakers' pauses fall at plain spaces. In the full model, calibrating the break offsets raised
+the pause F1 on validation sentences from 0.716 to 0.731 at spaces and from 0.707 to 0.732 at
+punctuation. On a synthetic corpus in which
+half of the words are followed by a fixed short or long pause, a small model with phrasing
+reproduced gaps averaging 45, 139 and 266\,ms where the data had none, short and long pauses,
+whereas the same model without phrasing produced 44, 63 and 61\,ms and never a long pause.
+We did not train the no-phrasing variant at full scale on Rasa, so this comparison rests on
+synthetic data.
+
+\subsection{Silent vowels in loanwords}
+\label{sec:vowels}
+
+\begin{table}[t]
+\centering
+\caption{Median length of an open inherent vowel, in the recordings (aligned) and predicted
+by the duration model, over 2,411 training recordings}
+\label{tab:vowels}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Context & $n$ & Speech & Model \\
+\midrule
+after \mm{ꯔ}, inside a word & 1,610 & 21\,ms & 21\,ms \\
+after \mm{ꯔ} in an Apun cluster & 262 & 64\,ms & 61\,ms \\
+after word-initial \mm{ꯔ} & 13 & 107\,ms & 111\,ms \\
+after \mm{ꯁ}, inside a word & 1,211 & 11\,ms & 12\,ms \\
+after word-initial \mm{ꯁ} & 246 & 75\,ms & 61\,ms \\
+after \mm{ꯕ ꯅ ꯗ ꯒ} (reference) & 11,579 & 85\,ms & 83\,ms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:vowels} shows how the duration model handles the inherent vowel that speakers
+drop in loanwords. Inside a word, the written vowel after \mm{ꯔ} lasts a median of 21\,ms in
+the recordings, two frames, and after \mm{ꯁ} 11\,ms, against 85\,ms after ordinary
+consonants. The model predicts 21 and 12\,ms. It does the same for loanwords that occur nowhere
+in the training text, such as \mm{ꯁꯨꯄꯔꯃꯥꯔꯀꯦꯠ} ``supermarket'' and \mm{ꯄꯣꯁꯇꯃꯥꯁꯇꯔ}
+``postmaster'' (11 to 32\,ms), while keeping the vowel after word-initial letters and in Apun
+clusters. In native forms such as \mm{ꯂꯩꯔꯕ} the vowel is pronounced, as the author, a native
+speaker, confirms.
+A deletion rule in the parser would have been wrong for those forms, and the model learned the
+distinction without one.
+
+\subsection{Training dynamics and head refitting}
+\label{sec:dynamics}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/training_curves.pdf}
+\caption{Validation losses during the 150k-step run, each relative to its value at step 10k.
+The decoder and the duration predictor keep improving; the pause and pitch-contour heads
+overfit.}
+\label{fig:curves}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Refitting the pause and pitch heads (validation loss) and choosing the model (40
+validation sentences)}
+\label{tab:refit}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Head, weights & as trained & refitted \\
+\midrule
+pauses, step 50k & 0.831 & 0.697 \\
+pitch contours, step 50k & 0.747 & kept \\
+pauses, step 150k & 1.182 & 0.718 \\
+pitch contours, step 150k & 0.982 & 0.941 \\
+\midrule
+Model & CER / WER & UTMOS \\
+\midrule
+step 50k, as trained & 0.043 / 0.200 & 3.350 \\
+step 50k, heads refitted & 0.039 / 0.202 & 3.412 \\
+step 150k, heads refitted & 0.038 / 0.180 & 3.399 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+During training, 24 validation sentences were synthesized every 10,000 steps and transcribed.
+The recognizer's CER fell from 19.6\% at step 10k to 5.3\% at steps 50k and 90k and rose to
+5.9\% at 150k. Fig.~\ref{fig:curves} shows why. The decoder's flow-matching loss fell until the
+end and the duration loss until about step 70k, but the heads that predict from text what a
+speaker happened to do in a particular recording overfit: the pause head was best at step 10k,
+the contour flow at 14k and the tone head at 36k, after which their validation losses rose
+while their training losses kept falling. With 22,000 recordings seen 330 times each, they
+memorized the recordings rather than the rule.
+
+These heads can be repaired without a new run. The break head reads detached encoder states,
+and the prosody module reaches the decoder only through the contour it predicts, a kind of
+input the decoder was trained on. We therefore computed their inputs once from the trained
+model, retrained both heads alone with dropout and weight decay, kept the epoch with the lowest
+validation loss, and replaced a head only if it improved by at least 0.01. Table~\ref{tab:refit}
+shows the effect. With refitted heads, the last weights became the most intelligible model on
+validation sentences (CER 3.8\%, WER 18.0\%) with the same predicted naturalness within noise.
+On the test benchmark this model has a CER of 4.5\% and a WER of 22.8\%, against 6.6\% and
+26.9\% for the step-50k checkpoint (Table~\ref{tab:bench}). The decoder had kept improving
+to the end, and the overfit heads had been holding it back.
+
+\subsection{Calibration and sampling}
+
+Raw durations of the final model were only 0.4\% fast (scale 1.0038); a smaller model trained
+on a CPU had been 9\% fast, and its calibration brought whole utterances from 0.907 to 1.015 of
+the recordings' length. Of twelve sampling settings, temperatures 0.3 to 0.8 with guidance 0,
+0.7 or 1.5, the calibration chose temperature 0.8 with guidance 1.5, which had a CER of 3.8\%
+and the highest UTMOS of the twelve (3.40, against 2.88 at temperature 0.3 without guidance).
+In the tuning of the step-50k checkpoint, turning guidance off raised the CER at every
+temperature (to between 4.4\% and 5.2\%). A further experiment conditioned the
+decoder on recording-quality classes derived from UTMOS, after the quality prompts of
+Parler-TTS and Audiobox \cite{lyth2024parler,tjandra2025aesthetics}. Although the top class's
+training recordings averaged UTMOS 4.13 against 3.41 for the bottom class, conditioning on it
+gained less than 0.04 UTMOS, below the required margin, so the released model does not use
+it.
+
+\subsection{Running in a browser}
+
+The model is exported as four ONNX graphs (text and durations, syllable prosody, one decoder
+step, vocoder; 307\,MB in 16-bit floats) and runs in a web browser with ONNX Runtime Web, so
+that it can be offered free of charge without a server. Against PyTorch, from the same noise,
+durations, pauses and tones are identical and mels agree within 0.003. A JavaScript port of
+the frontend gives the same tokens as the Python one on 35,000 texts. On a four-core CPU in
+WebAssembly, a three-second sentence takes about 20 seconds, half of it in the vocoder.
+
+\section{Limitations}
+
+The most important limitation is that naturalness has been measured only by predictors.
+UTMOS and DNSMOS were not trained on Manipuri, and UTMOS ranks a zero-shot model above real
+recordings. A blind listening test with native speakers, rating naturalness and pronunciation
+including tone, has been prepared but not yet run, and it is the test that will decide how
+the systems compare in naturalness. The intelligibility measures depend on one recognizer, and
+the benchmark has 40 sentences, so small differences in UTMOS are within noise.
+
+The tone classes are a data-driven hypothesis. They reproduce across halves of the corpus and
+match the published shapes of the two tones, but a native speaker's review of the lexicon
+remains the real test. The lexicon labels 58\% of the syllables of the test sentences;
+homographs receive the class of their dominant reading; and the tone of a word not in the
+lexicon cannot be predicted from its spelling, so its tone is left to the model's guess. Wider
+coverage needs more labelled speech or a lexicon such as ManiTo's \cite{devi2021manito}.
+
+The model speaks two voices, both from one corpus. Ablations of individual components were run
+on smaller models or synthetic data rather than at full scale, and the vocoder has not been
+fine-tuned on the model's own spectrograms, which is the next step for naturalness.
+
+\section{Conclusion}
+
+MeiteiLon TTS reads Meitei Mayek as a syllabic script, models the pauses between words, and
+predicts each syllable's tone and pitch contour. Its tone classes were found in the recordings
+themselves, through a procedure that accepts a clustering only if it reproduces across
+independent halves of the corpus, and they agree with the acoustic description of Manipuri's
+level and falling tones. To our knowledge, it is the first synthesizer for Manipuri, in either
+script, that models lexical tone. In a benchmark of every Manipuri synthesizer we could
+run, it is the most intelligible and follows the speakers' melody far more closely than any
+other, which makes it the state of the art for Manipuri on these objective measures; on
+predicted naturalness it is second to a zero-shot model that is given a reference recording.
+Closing that gap, and confirming the results with native listeners, are the next steps.
+
+\section*{Data and Code Availability}
+
+The code, the tone lexicon, MeiteiLon-BERT, the benchmark sentences and scripts, and the
+trained models are available at \url{https://github.com/chingkheinganba231005/Manipuri-TTS}
+and archived at \url{https://doi.org/10.5281/zenodo.25304520} \cite{meiteilon2026code}. The
+Rasa data are available from AI4Bharat under CC-BY-4.0.
+
+\section*{Acknowledgment}
+
+The author thanks AI4Bharat for the Rasa corpus and the IndicConformer recognizer, NVIDIA for
+BigVGAN-v2, and the contributors to Manipuri Wikipedia.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

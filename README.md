@@ -84,6 +84,8 @@ references. [docs/REVIEW_v2.md](docs/REVIEW_v2.md) has what changed from the v2 
 
 ## Status
 
+* **The paper:** [MeiteiLon TTS: Script-Native Speech Synthesis for Manipuri with Discovered
+  Lexical Tone](paper/main.pdf) (LaTeX source in [`paper/`](paper/), built with XeLaTeX).
 * **The full model is trained, polished, calibrated and benchmarked.**
   * `configs/final.yaml`: 42.9 M trainable parameters plus the frozen 3.4 M-parameter BERT.
   * 150,000 steps on one A100 (bf16), then `calibrate --tune` and the benchmark (below).
@@ -108,7 +110,7 @@ references. [docs/REVIEW_v2.md](docs/REVIEW_v2.md) has what changed from the v2 
 * **Tested:**
   * Every stage runs end to end on a small synthetic corpus with the Rasa layout
     (`tests/fake_rasa.py`).
-  * 174 tests pass in about a minute on a CPU. The JavaScript ones need Node, and the browser
+  * 175 tests pass in about a minute on a CPU. The JavaScript ones need Node, and the browser
     engine's an exported model (`WEB_MODEL_DIR`) and onnxruntime-node (`ORT_NODE_DIR`).
 * **Next:**
   * The listening test with native speakers, on the polished model.
@@ -520,6 +522,7 @@ configs/        final (the one run), B_parser (baseline), A/B_nophrase/C/D ablat
 docs/           architecture, measurements and references; review of the v2 prototype; pipeline figure
 scripts/        script conversion, text audit, vocoder fine-tuning, export, demo build, listening test, vowel check
 web/            the in-browser demo: page, JavaScript text frontend, ONNX engine, worker
+paper/          the paper: LaTeX source, bibliography, figures and the script that draws them
 notebooks/      Colab notebooks: training, polishing a trained model, and publishing the demo
 tests/          unit tests and an end-to-end pipeline test on synthetic data
 ```
@@ -550,8 +553,8 @@ pytest -m "not slow"      # without the end-to-end pipeline test
 
 ## Roadmap
 
-1. The full training run, its benchmark and the polish of its pause and pitch heads (done); the
-   vocoder fine-tune, a listening test with native speakers, and a paper.
+1. The full training run, its benchmark, the polish of its pause and pitch heads and the paper
+   (done); the vocoder fine-tune and a listening test with native speakers.
 2. Manipuri speech recognition (STT).
 3. A Manipuri language model.
 4. A Manipuri voice chatbot built from the three.
