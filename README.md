@@ -136,6 +136,11 @@ tests/            pytest suite (pytest -m "not slow" skips the end-to-end test)
 }
 ```
 
+## License
+
+The code, the tone lexicon and the models we release are under the [MIT License](LICENSE). The training data, the
+compared systems and the vocoder keep their own licences (see below).
+
 ## Data and credits
 
 Trained on the Manipuri part of [Rasa](https://huggingface.co/datasets/ai4bharat/Rasa) by AI4Bharat

@@ -7,6 +7,7 @@ name = "meiteilon"
 version = "0.1.0"
 description = "MeiteiLon TTS: text-to-speech for Manipuri written in Meitei Mayek"
 readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.10"
 dependencies = [
     "torch>=2.3",
