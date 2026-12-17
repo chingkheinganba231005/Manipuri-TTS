@@ -1,0 +1,65 @@
+@font-face{font-family:Mayek;src:url(mayek.ttf) format("truetype");font-display:swap}
+:root{color-scheme:light dark;--bg:#f2f2f7;--panel:#fff;--text:#141417;--line:#d9d9df;--muted:#62626b;
+ --blue:#0062d6;--on-blue:#fff;--chosen:#0062d6;--error:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--panel:#1c1c1e;--text:#f6f6f8;--line:#3a3a3d;--muted:#a9a9b2;
+ --blue:#4ea4ff;--on-blue:#00182f;--chosen:#4ea4ff;--error:#ff7a70}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);
+ font:1.0625rem/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+main{margin:0 auto;width:min(100% - 32px,560px);
+ padding:calc(env(safe-area-inset-top) + 24px) 0 calc(32px + env(safe-area-inset-bottom))}
+h1{font-size:2rem;line-height:1.15;margin:12px 0 14px;letter-spacing:-.03em}
+h2{font-size:1.5rem;line-height:1.2;margin:8px 0 14px;letter-spacing:-.02em}
+p{margin:0 0 14px}
+a{color:var(--blue)}
+.lead{font-size:1.125rem}
+.small{font-size:.9rem;color:var(--muted)}
+.facts{list-style:none;padding:14px 16px;margin:0 0 16px;background:var(--panel);border-radius:14px}
+.facts li{padding:5px 0}
+button,textarea{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation;border:0;background:none}
+button:disabled{cursor:default}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.primary,.secondary{display:block;width:100%;min-height:52px;border-radius:14px;font-weight:600;font-size:1.0625rem;
+ margin:10px 0 0}
+.primary{background:var(--blue);color:var(--on-blue)}
+.primary:disabled{opacity:.35}
+.secondary{background:var(--panel);color:var(--blue);border:1px solid var(--line)}
+.check{display:flex;gap:12px;align-items:flex-start;background:var(--panel);border-radius:14px;padding:14px 16px;
+ cursor:pointer;margin:4px 0 6px}
+.check input{width:24px;height:24px;margin:0;flex:none;accent-color:var(--blue)}
+fieldset{border:0;margin:0 0 18px;padding:0;min-width:0}
+legend{font-weight:600;padding:0;margin-bottom:8px}
+.choice button{display:block;width:100%;text-align:left;min-height:48px;padding:10px 16px;margin:0 0 8px;
+ background:var(--panel);border:2px solid var(--line);border-radius:12px}
+.choice button[aria-pressed=true],.scale button[aria-pressed=true]{border-color:var(--chosen);
+ background:var(--chosen);color:var(--on-blue)}
+.explain{background:var(--panel);border-radius:14px;padding:14px 16px 2px;margin-bottom:14px}
+.ends{color:var(--muted);font-size:.93rem}
+.progress{display:flex;align-items:center;gap:12px;font-size:.93rem;color:var(--muted);margin-bottom:16px}
+.progress span{white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar{flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+#barFill{height:100%;width:0;background:var(--blue);transition:width .25s}
+.play{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:72px;border-radius:18px;
+ background:var(--panel);border:2px solid var(--blue);color:var(--blue);font-size:1.25rem;font-weight:650}
+.play .icon{width:0;height:0;border-left:18px solid currentColor;border-top:11px solid transparent;
+ border-bottom:11px solid transparent}
+.play.playing .icon{width:16px;height:20px;border:0;border-left:5px solid currentColor;border-right:5px solid currentColor}
+.play.again .icon{width:auto;height:auto;border:0}
+.play.again .icon::before{content:"\21BB";font-size:1.7rem;line-height:1}
+.mayek{font-family:Mayek,sans-serif;font-size:1.45rem;line-height:1.7;margin:16px 2px 10px;overflow-wrap:anywhere}
+.hint{color:var(--muted);font-size:.93rem;text-align:center;margin:0 0 10px}
+.scale .opts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.scale button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:64px;
+ padding:6px 2px;background:var(--panel);border:2px solid var(--line);border-radius:12px}
+.scale button b{font-size:1.3rem;line-height:1.1}
+.scale button span{font-size:.72rem;line-height:1.15;margin-top:3px;text-align:center}
+.scale[disabled]{opacity:.38}
+.error{color:var(--error);font-weight:600}
+textarea{display:block;width:100%;margin:8px 0 4px;padding:12px;border-radius:12px;border:1px solid var(--line);
+ background:var(--panel);font-size:1rem;resize:vertical}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);
+ background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:.93rem;margin:0}
+@media (min-width:480px){.scale button span{font-size:.8rem}}

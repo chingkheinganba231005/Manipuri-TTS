@@ -1,0 +1,2489 @@
+{
+ "salt": "4b50601af6f2b74b",
+ "systems": [
+  "recordings",
+  "meiteilon",
+  "omnivoice",
+  "parler",
+  "fastpitch"
+ ],
+ "names": {
+  "recordings": "Recordings",
+  "meiteilon": "MeiteiLon TTS",
+  "omnivoice": "OmniVoice (zero-shot)",
+  "parler": "Indic Parler-TTS",
+  "fastpitch": "Indic-TTS FastPitch"
+ },
+ "groups": [
+  [
+   [
+    "MNI_F_WIKI_00367",
+    "recordings"
+   ],
+   [
+    "MNI_M_WIKI_01641",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_WIKI_01773",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_WIKI_02636",
+    "parler"
+   ],
+   [
+    "MNI_F_NEWS_00239",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_NEWS_00687",
+    "recordings"
+   ],
+   [
+    "MNI_F_BOOK_00876",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_BOOK_00470",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_BOOK_00841",
+    "parler"
+   ],
+   [
+    "MNI_M_BOOK_00439",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_CONV_02273",
+    "recordings"
+   ],
+   [
+    "MNI_M_CONV_02262",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_NAMES_02002",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_NAMES_00411",
+    "parler"
+   ],
+   [
+    "MNI_F_ALEXA_00220",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_ALEXA_00016",
+    "recordings"
+   ],
+   [
+    "MNI_F_UMANG_00010",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_UMANG_00036",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_ANGER_00315",
+    "parler"
+   ],
+   [
+    "MNI_M_FEAR_00330",
+    "fastpitch"
+   ]
+  ],
+  [
+   [
+    "MNI_F_WIKI_01066",
+    "recordings"
+   ],
+   [
+    "MNI_M_WIKI_00057",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_NEWS_01377",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_NEWS_01253",
+    "parler"
+   ],
+   [
+    "MNI_F_NEWS_00453",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_NEWS_00450",
+    "recordings"
+   ],
+   [
+    "MNI_F_BOOK_00922",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_BOOK_00363",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_CONV_01390",
+    "parler"
+   ],
+   [
+    "MNI_M_CONV_01040",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_CONV_01859",
+    "recordings"
+   ],
+   [
+    "MNI_M_CONV_01116",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_NAMES_01724",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_NAMES_01338",
+    "parler"
+   ],
+   [
+    "MNI_F_BB_00029",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_BB_00096",
+    "recordings"
+   ],
+   [
+    "MNI_F_SURPRISE_00092",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_SAD_00331",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_DISGUST_00094",
+    "parler"
+   ],
+   [
+    "MNI_M_HAPPY_00201",
+    "fastpitch"
+   ]
+  ],
+  [
+   [
+    "MNI_F_WIKI_00367",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_WIKI_01641",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_WIKI_01773",
+    "parler"
+   ],
+   [
+    "MNI_M_WIKI_02636",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_NEWS_00239",
+    "recordings"
+   ],
+   [
+    "MNI_M_NEWS_00687",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_BOOK_00876",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_BOOK_00470",
+    "parler"
+   ],
+   [
+    "MNI_F_BOOK_00841",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_BOOK_00439",
+    "recordings"
+   ],
+   [
+    "MNI_F_CONV_02273",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_CONV_02262",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_NAMES_02002",
+    "parler"
+   ],
+   [
+    "MNI_M_NAMES_00411",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_ALEXA_00220",
+    "recordings"
+   ],
+   [
+    "MNI_M_ALEXA_00016",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_UMANG_00010",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_UMANG_00036",
+    "parler"
+   ],
+   [
+    "MNI_F_ANGER_00315",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_FEAR_00330",
+    "recordings"
+   ]
+  ],
+  [
+   [
+    "MNI_F_WIKI_01066",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_WIKI_00057",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_NEWS_01377",
+    "parler"
+   ],
+   [
+    "MNI_M_NEWS_01253",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_NEWS_00453",
+    "recordings"
+   ],
+   [
+    "MNI_M_NEWS_00450",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_BOOK_00922",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_BOOK_00363",
+    "parler"
+   ],
+   [
+    "MNI_F_CONV_01390",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_CONV_01040",
+    "recordings"
+   ],
+   [
+    "MNI_F_CONV_01859",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_CONV_01116",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_NAMES_01724",
+    "parler"
+   ],
+   [
+    "MNI_M_NAMES_01338",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_BB_00029",
+    "recordings"
+   ],
+   [
+    "MNI_M_BB_00096",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_SURPRISE_00092",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_SAD_00331",
+    "parler"
+   ],
+   [
+    "MNI_F_DISGUST_00094",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_HAPPY_00201",
+    "recordings"
+   ]
+  ],
+  [
+   [
+    "MNI_F_WIKI_00367",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_WIKI_01641",
+    "parler"
+   ],
+   [
+    "MNI_F_WIKI_01773",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_WIKI_02636",
+    "recordings"
+   ],
+   [
+    "MNI_F_NEWS_00239",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_NEWS_00687",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_BOOK_00876",
+    "parler"
+   ],
+   [
+    "MNI_M_BOOK_00470",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_BOOK_00841",
+    "recordings"
+   ],
+   [
+    "MNI_M_BOOK_00439",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_CONV_02273",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_CONV_02262",
+    "parler"
+   ],
+   [
+    "MNI_F_NAMES_02002",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_NAMES_00411",
+    "recordings"
+   ],
+   [
+    "MNI_F_ALEXA_00220",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_ALEXA_00016",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_UMANG_00010",
+    "parler"
+   ],
+   [
+    "MNI_M_UMANG_00036",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_ANGER_00315",
+    "recordings"
+   ],
+   [
+    "MNI_M_FEAR_00330",
+    "meiteilon"
+   ]
+  ],
+  [
+   [
+    "MNI_F_WIKI_01066",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_WIKI_00057",
+    "parler"
+   ],
+   [
+    "MNI_F_NEWS_01377",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_NEWS_01253",
+    "recordings"
+   ],
+   [
+    "MNI_F_NEWS_00453",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_NEWS_00450",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_BOOK_00922",
+    "parler"
+   ],
+   [
+    "MNI_M_BOOK_00363",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_CONV_01390",
+    "recordings"
+   ],
+   [
+    "MNI_M_CONV_01040",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_CONV_01859",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_CONV_01116",
+    "parler"
+   ],
+   [
+    "MNI_F_NAMES_01724",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_NAMES_01338",
+    "recordings"
+   ],
+   [
+    "MNI_F_BB_00029",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_BB_00096",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_SURPRISE_00092",
+    "parler"
+   ],
+   [
+    "MNI_M_SAD_00331",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_DISGUST_00094",
+    "recordings"
+   ],
+   [
+    "MNI_M_HAPPY_00201",
+    "meiteilon"
+   ]
+  ],
+  [
+   [
+    "MNI_F_WIKI_00367",
+    "parler"
+   ],
+   [
+    "MNI_M_WIKI_01641",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_WIKI_01773",
+    "recordings"
+   ],
+   [
+    "MNI_M_WIKI_02636",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_NEWS_00239",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_NEWS_00687",
+    "parler"
+   ],
+   [
+    "MNI_F_BOOK_00876",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_BOOK_00470",
+    "recordings"
+   ],
+   [
+    "MNI_F_BOOK_00841",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_BOOK_00439",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_CONV_02273",
+    "parler"
+   ],
+   [
+    "MNI_M_CONV_02262",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_NAMES_02002",
+    "recordings"
+   ],
+   [
+    "MNI_M_NAMES_00411",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_ALEXA_00220",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_ALEXA_00016",
+    "parler"
+   ],
+   [
+    "MNI_F_UMANG_00010",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_UMANG_00036",
+    "recordings"
+   ],
+   [
+    "MNI_F_ANGER_00315",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_FEAR_00330",
+    "omnivoice"
+   ]
+  ],
+  [
+   [
+    "MNI_F_WIKI_01066",
+    "parler"
+   ],
+   [
+    "MNI_M_WIKI_00057",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_NEWS_01377",
+    "recordings"
+   ],
+   [
+    "MNI_M_NEWS_01253",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_NEWS_00453",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_NEWS_00450",
+    "parler"
+   ],
+   [
+    "MNI_F_BOOK_00922",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_BOOK_00363",
+    "recordings"
+   ],
+   [
+    "MNI_F_CONV_01390",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_CONV_01040",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_CONV_01859",
+    "parler"
+   ],
+   [
+    "MNI_M_CONV_01116",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_NAMES_01724",
+    "recordings"
+   ],
+   [
+    "MNI_M_NAMES_01338",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_BB_00029",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_BB_00096",
+    "parler"
+   ],
+   [
+    "MNI_F_SURPRISE_00092",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_SAD_00331",
+    "recordings"
+   ],
+   [
+    "MNI_F_DISGUST_00094",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_HAPPY_00201",
+    "omnivoice"
+   ]
+  ],
+  [
+   [
+    "MNI_F_WIKI_00367",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_WIKI_01641",
+    "recordings"
+   ],
+   [
+    "MNI_F_WIKI_01773",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_WIKI_02636",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_NEWS_00239",
+    "parler"
+   ],
+   [
+    "MNI_M_NEWS_00687",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_BOOK_00876",
+    "recordings"
+   ],
+   [
+    "MNI_M_BOOK_00470",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_BOOK_00841",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_BOOK_00439",
+    "parler"
+   ],
+   [
+    "MNI_F_CONV_02273",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_CONV_02262",
+    "recordings"
+   ],
+   [
+    "MNI_F_NAMES_02002",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_NAMES_00411",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_ALEXA_00220",
+    "parler"
+   ],
+   [
+    "MNI_M_ALEXA_00016",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_UMANG_00010",
+    "recordings"
+   ],
+   [
+    "MNI_M_UMANG_00036",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_ANGER_00315",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_FEAR_00330",
+    "parler"
+   ]
+  ],
+  [
+   [
+    "MNI_F_WIKI_01066",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_WIKI_00057",
+    "recordings"
+   ],
+   [
+    "MNI_F_NEWS_01377",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_NEWS_01253",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_NEWS_00453",
+    "parler"
+   ],
+   [
+    "MNI_M_NEWS_00450",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_BOOK_00922",
+    "recordings"
+   ],
+   [
+    "MNI_M_BOOK_00363",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_CONV_01390",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_CONV_01040",
+    "parler"
+   ],
+   [
+    "MNI_F_CONV_01859",
+    "fastpitch"
+   ],
+   [
+    "MNI_M_CONV_01116",
+    "recordings"
+   ],
+   [
+    "MNI_F_NAMES_01724",
+    "meiteilon"
+   ],
+   [
+    "MNI_M_NAMES_01338",
+    "omnivoice"
+   ],
+   [
+    "MNI_F_BB_00029",
+    "parler"
+   ],
+   [
+    "MNI_M_BB_00096",
+    "fastpitch"
+   ],
+   [
+    "MNI_F_SURPRISE_00092",
+    "recordings"
+   ],
+   [
+    "MNI_M_SAD_00331",
+    "meiteilon"
+   ],
+   [
+    "MNI_F_DISGUST_00094",
+    "omnivoice"
+   ],
+   [
+    "MNI_M_HAPPY_00201",
+    "parler"
+   ]
+  ]
+ ],
+ "clips": {
+  "fb96858e06": {
+   "system": "recordings",
+   "id": "MNI_F_WIKI_00367",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 14.6
+  },
+  "9c22508041": {
+   "system": "meiteilon",
+   "id": "MNI_M_WIKI_01641",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 4.51
+  },
+  "1f41e53889": {
+   "system": "omnivoice",
+   "id": "MNI_F_WIKI_01773",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 6.05
+  },
+  "955c7bff88": {
+   "system": "parler",
+   "id": "MNI_M_WIKI_02636",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 7.33
+  },
+  "e185da1ab5": {
+   "system": "fastpitch",
+   "id": "MNI_F_NEWS_00239",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 4.78
+  },
+  "11178cfa90": {
+   "system": "recordings",
+   "id": "MNI_M_NEWS_00687",
+   "speaker": "M",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 3.71
+  },
+  "500931e589": {
+   "system": "meiteilon",
+   "id": "MNI_F_BOOK_00876",
+   "speaker": "F",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 3.73
+  },
+  "2ee20a6d35": {
+   "system": "omnivoice",
+   "id": "MNI_M_BOOK_00470",
+   "speaker": "M",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 6.27
+  },
+  "7779a8e9ac": {
+   "system": "parler",
+   "id": "MNI_F_BOOK_00841",
+   "speaker": "F",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 3.47
+  },
+  "cd1a989a7d": {
+   "system": "fastpitch",
+   "id": "MNI_M_BOOK_00439",
+   "speaker": "M",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 6.87
+  },
+  "85073233b5": {
+   "system": "recordings",
+   "id": "MNI_F_CONV_02273",
+   "speaker": "F",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 9.01
+  },
+  "fb4b941908": {
+   "system": "meiteilon",
+   "id": "MNI_M_CONV_02262",
+   "speaker": "M",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 2.94
+  },
+  "501bb55df4": {
+   "system": "omnivoice",
+   "id": "MNI_F_NAMES_02002",
+   "speaker": "F",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 3.22
+  },
+  "c895db9449": {
+   "system": "parler",
+   "id": "MNI_M_NAMES_00411",
+   "speaker": "M",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 4.06
+  },
+  "81cea91f39": {
+   "system": "fastpitch",
+   "id": "MNI_F_ALEXA_00220",
+   "speaker": "F",
+   "style": "ALEXA",
+   "role": "test",
+   "seconds": 5.55
+  },
+  "d7dbb0c69a": {
+   "system": "recordings",
+   "id": "MNI_M_ALEXA_00016",
+   "speaker": "M",
+   "style": "ALEXA",
+   "role": "test",
+   "seconds": 2.26
+  },
+  "d6bd82d79a": {
+   "system": "meiteilon",
+   "id": "MNI_F_UMANG_00010",
+   "speaker": "F",
+   "style": "UMANG",
+   "role": "test",
+   "seconds": 18.42
+  },
+  "6ae0c6cbdc": {
+   "system": "omnivoice",
+   "id": "MNI_M_UMANG_00036",
+   "speaker": "M",
+   "style": "UMANG",
+   "role": "test",
+   "seconds": 10.45
+  },
+  "be0d6f6c19": {
+   "system": "parler",
+   "id": "MNI_F_ANGER_00315",
+   "speaker": "F",
+   "style": "ANGER",
+   "role": "test",
+   "seconds": 5.13
+  },
+  "10e5f0316c": {
+   "system": "fastpitch",
+   "id": "MNI_M_FEAR_00330",
+   "speaker": "M",
+   "style": "FEAR",
+   "role": "test",
+   "seconds": 4.65
+  },
+  "2698d0138c": {
+   "system": "recordings",
+   "id": "MNI_F_WIKI_01066",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 15.26
+  },
+  "591109de0c": {
+   "system": "meiteilon",
+   "id": "MNI_M_WIKI_00057",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 13.77
+  },
+  "9c714ba918": {
+   "system": "omnivoice",
+   "id": "MNI_F_NEWS_01377",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 6.98
+  },
+  "7ae008122e": {
+   "system": "parler",
+   "id": "MNI_M_NEWS_01253",
+   "speaker": "M",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 8.25
+  },
+  "f693ca1102": {
+   "system": "fastpitch",
+   "id": "MNI_F_NEWS_00453",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 5.83
+  },
+  "cf86f530e0": {
+   "system": "recordings",
+   "id": "MNI_M_NEWS_00450",
+   "speaker": "M",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 4.97
+  },
+  "369e02ef71": {
+   "system": "meiteilon",
+   "id": "MNI_F_BOOK_00922",
+   "speaker": "F",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 3.52
+  },
+  "bcc046ea9c": {
+   "system": "omnivoice",
+   "id": "MNI_M_BOOK_00363",
+   "speaker": "M",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 6.58
+  },
+  "4df1f5da22": {
+   "system": "parler",
+   "id": "MNI_F_CONV_01390",
+   "speaker": "F",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 5.32
+  },
+  "ec77cb6c73": {
+   "system": "fastpitch",
+   "id": "MNI_M_CONV_01040",
+   "speaker": "M",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 2.94
+  },
+  "344178693c": {
+   "system": "recordings",
+   "id": "MNI_F_CONV_01859",
+   "speaker": "F",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 5.48
+  },
+  "0ba1d42934": {
+   "system": "meiteilon",
+   "id": "MNI_M_CONV_01116",
+   "speaker": "M",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 2.72
+  },
+  "ca6529541d": {
+   "system": "omnivoice",
+   "id": "MNI_F_NAMES_01724",
+   "speaker": "F",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 3.31
+  },
+  "4765c6bca5": {
+   "system": "parler",
+   "id": "MNI_M_NAMES_01338",
+   "speaker": "M",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 3.74
+  },
+  "f9b3ee6f02": {
+   "system": "fastpitch",
+   "id": "MNI_F_BB_00029",
+   "speaker": "F",
+   "style": "BB",
+   "role": "test",
+   "seconds": 9.13
+  },
+  "7766caf114": {
+   "system": "recordings",
+   "id": "MNI_M_BB_00096",
+   "speaker": "M",
+   "style": "BB",
+   "role": "test",
+   "seconds": 3.94
+  },
+  "d674191a5d": {
+   "system": "meiteilon",
+   "id": "MNI_F_SURPRISE_00092",
+   "speaker": "F",
+   "style": "SURPRISE",
+   "role": "test",
+   "seconds": 10.7
+  },
+  "0bd6f72e06": {
+   "system": "omnivoice",
+   "id": "MNI_M_SAD_00331",
+   "speaker": "M",
+   "style": "SAD",
+   "role": "test",
+   "seconds": 7.9
+  },
+  "36bdf1a65f": {
+   "system": "parler",
+   "id": "MNI_F_DISGUST_00094",
+   "speaker": "F",
+   "style": "DISGUST",
+   "role": "test",
+   "seconds": 13.61
+  },
+  "e4986e74b5": {
+   "system": "fastpitch",
+   "id": "MNI_M_HAPPY_00201",
+   "speaker": "M",
+   "style": "HAPPY",
+   "role": "test",
+   "seconds": 11.47
+  },
+  "5fc7b81397": {
+   "system": "meiteilon",
+   "id": "MNI_F_WIKI_00367",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 18.76
+  },
+  "0aa2ec68c1": {
+   "system": "omnivoice",
+   "id": "MNI_M_WIKI_01641",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 4.11
+  },
+  "6e6825ba7b": {
+   "system": "parler",
+   "id": "MNI_F_WIKI_01773",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 7.44
+  },
+  "d86b231f00": {
+   "system": "fastpitch",
+   "id": "MNI_M_WIKI_02636",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 7.53
+  },
+  "c8ac7712a7": {
+   "system": "recordings",
+   "id": "MNI_F_NEWS_00239",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 3.63
+  },
+  "a849d87b3c": {
+   "system": "meiteilon",
+   "id": "MNI_M_NEWS_00687",
+   "speaker": "M",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 3.53
+  },
+  "e26d18e886": {
+   "system": "omnivoice",
+   "id": "MNI_F_BOOK_00876",
+   "speaker": "F",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 2.9
+  },
+  "be6952697f": {
+   "system": "parler",
+   "id": "MNI_M_BOOK_00470",
+   "speaker": "M",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 2.87
+  },
+  "3f06f19020": {
+   "system": "fastpitch",
+   "id": "MNI_F_BOOK_00841",
+   "speaker": "F",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 2.88
+  },
+  "3281e4efea": {
+   "system": "recordings",
+   "id": "MNI_M_BOOK_00439",
+   "speaker": "M",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 6.9
+  },
+  "f6ace8fcd7": {
+   "system": "meiteilon",
+   "id": "MNI_F_CONV_02273",
+   "speaker": "F",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 8.36
+  },
+  "a96bd29858": {
+   "system": "omnivoice",
+   "id": "MNI_M_CONV_02262",
+   "speaker": "M",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 2.93
+  },
+  "8a6ec6b227": {
+   "system": "parler",
+   "id": "MNI_F_NAMES_02002",
+   "speaker": "F",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 4.31
+  },
+  "46d7ef654b": {
+   "system": "fastpitch",
+   "id": "MNI_M_NAMES_00411",
+   "speaker": "M",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 3.4
+  },
+  "36f04a5940": {
+   "system": "recordings",
+   "id": "MNI_F_ALEXA_00220",
+   "speaker": "F",
+   "style": "ALEXA",
+   "role": "test",
+   "seconds": 5.6
+  },
+  "cb1b54a1c2": {
+   "system": "meiteilon",
+   "id": "MNI_M_ALEXA_00016",
+   "speaker": "M",
+   "style": "ALEXA",
+   "role": "test",
+   "seconds": 2.34
+  },
+  "e2be4da9cd": {
+   "system": "omnivoice",
+   "id": "MNI_F_UMANG_00010",
+   "speaker": "F",
+   "style": "UMANG",
+   "role": "test",
+   "seconds": 11.75
+  },
+  "51cb166f0a": {
+   "system": "parler",
+   "id": "MNI_M_UMANG_00036",
+   "speaker": "M",
+   "style": "UMANG",
+   "role": "test",
+   "seconds": 17.1
+  },
+  "bf6bc17e8e": {
+   "system": "fastpitch",
+   "id": "MNI_F_ANGER_00315",
+   "speaker": "F",
+   "style": "ANGER",
+   "role": "test",
+   "seconds": 4.57
+  },
+  "f99b45aaca": {
+   "system": "recordings",
+   "id": "MNI_M_FEAR_00330",
+   "speaker": "M",
+   "style": "FEAR",
+   "role": "test",
+   "seconds": 5.69
+  },
+  "2cf5c562e7": {
+   "system": "meiteilon",
+   "id": "MNI_F_WIKI_01066",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 14.94
+  },
+  "19a3a0f221": {
+   "system": "omnivoice",
+   "id": "MNI_M_WIKI_00057",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 11.89
+  },
+  "07c8801d44": {
+   "system": "parler",
+   "id": "MNI_F_NEWS_01377",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 9.3
+  },
+  "a1bdfb9340": {
+   "system": "fastpitch",
+   "id": "MNI_M_NEWS_01253",
+   "speaker": "M",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 7.14
+  },
+  "cf7462bdd2": {
+   "system": "recordings",
+   "id": "MNI_F_NEWS_00453",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 4.6
+  },
+  "81e4652903": {
+   "system": "meiteilon",
+   "id": "MNI_M_NEWS_00450",
+   "speaker": "M",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 4.96
+  },
+  "55f254403e": {
+   "system": "omnivoice",
+   "id": "MNI_F_BOOK_00922",
+   "speaker": "F",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 3.11
+  },
+  "5c0ed6114b": {
+   "system": "parler",
+   "id": "MNI_M_BOOK_00363",
+   "speaker": "M",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 9.09
+  },
+  "6621526b0f": {
+   "system": "fastpitch",
+   "id": "MNI_F_CONV_01390",
+   "speaker": "F",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 4.82
+  },
+  "1f9d9fb1a5": {
+   "system": "recordings",
+   "id": "MNI_M_CONV_01040",
+   "speaker": "M",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 2.55
+  },
+  "287c556bb1": {
+   "system": "meiteilon",
+   "id": "MNI_F_CONV_01859",
+   "speaker": "F",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 5.98
+  },
+  "3bac28bb52": {
+   "system": "omnivoice",
+   "id": "MNI_M_CONV_01116",
+   "speaker": "M",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 2.94
+  },
+  "8ab2844605": {
+   "system": "parler",
+   "id": "MNI_F_NAMES_01724",
+   "speaker": "F",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 4.52
+  },
+  "7dcf3d7528": {
+   "system": "fastpitch",
+   "id": "MNI_M_NAMES_01338",
+   "speaker": "M",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 3.56
+  },
+  "c3e821b25d": {
+   "system": "recordings",
+   "id": "MNI_F_BB_00029",
+   "speaker": "F",
+   "style": "BB",
+   "role": "test",
+   "seconds": 10.39
+  },
+  "395c78ae9d": {
+   "system": "meiteilon",
+   "id": "MNI_M_BB_00096",
+   "speaker": "M",
+   "style": "BB",
+   "role": "test",
+   "seconds": 3.81
+  },
+  "dc4d7ec3d2": {
+   "system": "omnivoice",
+   "id": "MNI_F_SURPRISE_00092",
+   "speaker": "F",
+   "style": "SURPRISE",
+   "role": "test",
+   "seconds": 9.87
+  },
+  "3c34fc42ea": {
+   "system": "parler",
+   "id": "MNI_M_SAD_00331",
+   "speaker": "M",
+   "style": "SAD",
+   "role": "test",
+   "seconds": 11.89
+  },
+  "de26178d18": {
+   "system": "fastpitch",
+   "id": "MNI_F_DISGUST_00094",
+   "speaker": "F",
+   "style": "DISGUST",
+   "role": "test",
+   "seconds": 12.22
+  },
+  "51f1ebed7f": {
+   "system": "recordings",
+   "id": "MNI_M_HAPPY_00201",
+   "speaker": "M",
+   "style": "HAPPY",
+   "role": "test",
+   "seconds": 9.59
+  },
+  "a1863f1ab9": {
+   "system": "omnivoice",
+   "id": "MNI_F_WIKI_00367",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 13.9
+  },
+  "e0f379da7e": {
+   "system": "parler",
+   "id": "MNI_M_WIKI_01641",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 5.56
+  },
+  "0b215602ee": {
+   "system": "fastpitch",
+   "id": "MNI_F_WIKI_01773",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 7.11
+  },
+  "9ca6f9bb49": {
+   "system": "recordings",
+   "id": "MNI_M_WIKI_02636",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 5.33
+  },
+  "3e1e7e6cc9": {
+   "system": "meiteilon",
+   "id": "MNI_F_NEWS_00239",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 3.7
+  },
+  "d2ab35aed1": {
+   "system": "omnivoice",
+   "id": "MNI_M_NEWS_00687",
+   "speaker": "M",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 4.61
+  },
+  "5decf6f2de": {
+   "system": "parler",
+   "id": "MNI_F_BOOK_00876",
+   "speaker": "F",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 3.85
+  },
+  "dbee9579d6": {
+   "system": "fastpitch",
+   "id": "MNI_M_BOOK_00470",
+   "speaker": "M",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 7.94
+  },
+  "eb52f4f1c5": {
+   "system": "recordings",
+   "id": "MNI_F_BOOK_00841",
+   "speaker": "F",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 3.37
+  },
+  "ad2ca4d807": {
+   "system": "meiteilon",
+   "id": "MNI_M_BOOK_00439",
+   "speaker": "M",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 7.16
+  },
+  "4e689b25e6": {
+   "system": "omnivoice",
+   "id": "MNI_F_CONV_02273",
+   "speaker": "F",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 8.4
+  },
+  "66892a82ec": {
+   "system": "parler",
+   "id": "MNI_M_CONV_02262",
+   "speaker": "M",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 4.69
+  },
+  "c894c3f32b": {
+   "system": "fastpitch",
+   "id": "MNI_F_NAMES_02002",
+   "speaker": "F",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 3.61
+  },
+  "b355c8a9d3": {
+   "system": "recordings",
+   "id": "MNI_M_NAMES_00411",
+   "speaker": "M",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 3.84
+  },
+  "230af951cf": {
+   "system": "meiteilon",
+   "id": "MNI_F_ALEXA_00220",
+   "speaker": "F",
+   "style": "ALEXA",
+   "role": "test",
+   "seconds": 5.29
+  },
+  "5a7539e19f": {
+   "system": "omnivoice",
+   "id": "MNI_M_ALEXA_00016",
+   "speaker": "M",
+   "style": "ALEXA",
+   "role": "test",
+   "seconds": 2.55
+  },
+  "8d74a464dc": {
+   "system": "parler",
+   "id": "MNI_F_UMANG_00010",
+   "speaker": "F",
+   "style": "UMANG",
+   "role": "test",
+   "seconds": 15.86
+  },
+  "88ec54329a": {
+   "system": "fastpitch",
+   "id": "MNI_M_UMANG_00036",
+   "speaker": "M",
+   "style": "UMANG",
+   "role": "test",
+   "seconds": 22.65
+  },
+  "80f51eb3cb": {
+   "system": "recordings",
+   "id": "MNI_F_ANGER_00315",
+   "speaker": "F",
+   "style": "ANGER",
+   "role": "test",
+   "seconds": 3.68
+  },
+  "d300430278": {
+   "system": "meiteilon",
+   "id": "MNI_M_FEAR_00330",
+   "speaker": "M",
+   "style": "FEAR",
+   "role": "test",
+   "seconds": 4.16
+  },
+  "aa31b2ae37": {
+   "system": "omnivoice",
+   "id": "MNI_F_WIKI_01066",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 12.61
+  },
+  "74a12fe56f": {
+   "system": "parler",
+   "id": "MNI_M_WIKI_00057",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 17.07
+  },
+  "5798330d7c": {
+   "system": "fastpitch",
+   "id": "MNI_F_NEWS_01377",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 8.05
+  },
+  "602d0edde9": {
+   "system": "recordings",
+   "id": "MNI_M_NEWS_01253",
+   "speaker": "M",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 5.67
+  },
+  "afefbbfbdb": {
+   "system": "meiteilon",
+   "id": "MNI_F_NEWS_00453",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 4.74
+  },
+  "a019cb044f": {
+   "system": "omnivoice",
+   "id": "MNI_M_NEWS_00450",
+   "speaker": "M",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 4.88
+  },
+  "c741188260": {
+   "system": "parler",
+   "id": "MNI_F_BOOK_00922",
+   "speaker": "F",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 4.12
+  },
+  "f0da77dd5b": {
+   "system": "fastpitch",
+   "id": "MNI_M_BOOK_00363",
+   "speaker": "M",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 8.11
+  },
+  "354d533bc4": {
+   "system": "recordings",
+   "id": "MNI_F_CONV_01390",
+   "speaker": "F",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 3.59
+  },
+  "57e41e5fe4": {
+   "system": "meiteilon",
+   "id": "MNI_M_CONV_01040",
+   "speaker": "M",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 2.3
+  },
+  "df64b52d57": {
+   "system": "omnivoice",
+   "id": "MNI_F_CONV_01859",
+   "speaker": "F",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 5.52
+  },
+  "de40edb9c4": {
+   "system": "parler",
+   "id": "MNI_M_CONV_01116",
+   "speaker": "M",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 4.29
+  },
+  "4eccdeb6d3": {
+   "system": "fastpitch",
+   "id": "MNI_F_NAMES_01724",
+   "speaker": "F",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 3.71
+  },
+  "71d116f5e2": {
+   "system": "recordings",
+   "id": "MNI_M_NAMES_01338",
+   "speaker": "M",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 3.17
+  },
+  "65f4419dcb": {
+   "system": "meiteilon",
+   "id": "MNI_F_BB_00029",
+   "speaker": "F",
+   "style": "BB",
+   "role": "test",
+   "seconds": 10.13
+  },
+  "a2c3b095e4": {
+   "system": "omnivoice",
+   "id": "MNI_M_BB_00096",
+   "speaker": "M",
+   "style": "BB",
+   "role": "test",
+   "seconds": 4.32
+  },
+  "f10f0a6485": {
+   "system": "parler",
+   "id": "MNI_F_SURPRISE_00092",
+   "speaker": "F",
+   "style": "SURPRISE",
+   "role": "test",
+   "seconds": 11.6
+  },
+  "f4542a67c2": {
+   "system": "fastpitch",
+   "id": "MNI_M_SAD_00331",
+   "speaker": "M",
+   "style": "SAD",
+   "role": "test",
+   "seconds": 9.31
+  },
+  "4bc6fbeb60": {
+   "system": "recordings",
+   "id": "MNI_F_DISGUST_00094",
+   "speaker": "F",
+   "style": "DISGUST",
+   "role": "test",
+   "seconds": 12.07
+  },
+  "050d297dea": {
+   "system": "meiteilon",
+   "id": "MNI_M_HAPPY_00201",
+   "speaker": "M",
+   "style": "HAPPY",
+   "role": "test",
+   "seconds": 9.34
+  },
+  "9c5efb0bcc": {
+   "system": "parler",
+   "id": "MNI_F_WIKI_00367",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 16.78
+  },
+  "553967d7e9": {
+   "system": "fastpitch",
+   "id": "MNI_M_WIKI_01641",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 4.57
+  },
+  "b3d6d27f1f": {
+   "system": "recordings",
+   "id": "MNI_F_WIKI_01773",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 7.54
+  },
+  "aefcbf3ec6": {
+   "system": "meiteilon",
+   "id": "MNI_M_WIKI_02636",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 5.42
+  },
+  "fab7313ae2": {
+   "system": "omnivoice",
+   "id": "MNI_F_NEWS_00239",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 3.62
+  },
+  "5e5d9b1513": {
+   "system": "parler",
+   "id": "MNI_M_NEWS_00687",
+   "speaker": "M",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 5.35
+  },
+  "83ab8e15f7": {
+   "system": "fastpitch",
+   "id": "MNI_F_BOOK_00876",
+   "speaker": "F",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 3.93
+  },
+  "1fd2e0c69a": {
+   "system": "recordings",
+   "id": "MNI_M_BOOK_00470",
+   "speaker": "M",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 6.76
+  },
+  "025c3d9db6": {
+   "system": "meiteilon",
+   "id": "MNI_F_BOOK_00841",
+   "speaker": "F",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 3.07
+  },
+  "552eca866b": {
+   "system": "omnivoice",
+   "id": "MNI_M_BOOK_00439",
+   "speaker": "M",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 6.41
+  },
+  "47c982984e": {
+   "system": "parler",
+   "id": "MNI_F_CONV_02273",
+   "speaker": "F",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 9.83
+  },
+  "1a812a5542": {
+   "system": "fastpitch",
+   "id": "MNI_M_CONV_02262",
+   "speaker": "M",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 3.95
+  },
+  "d0a2abd1ea": {
+   "system": "recordings",
+   "id": "MNI_F_NAMES_02002",
+   "speaker": "F",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 3.09
+  },
+  "f94ecc327f": {
+   "system": "meiteilon",
+   "id": "MNI_M_NAMES_00411",
+   "speaker": "M",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 3.65
+  },
+  "285e039563": {
+   "system": "omnivoice",
+   "id": "MNI_F_ALEXA_00220",
+   "speaker": "F",
+   "style": "ALEXA",
+   "role": "test",
+   "seconds": 3.67
+  },
+  "4a9491358b": {
+   "system": "parler",
+   "id": "MNI_M_ALEXA_00016",
+   "speaker": "M",
+   "style": "ALEXA",
+   "role": "test",
+   "seconds": 3.58
+  },
+  "8b70b18557": {
+   "system": "fastpitch",
+   "id": "MNI_F_UMANG_00010",
+   "speaker": "F",
+   "style": "UMANG",
+   "role": "test",
+   "seconds": 17.31
+  },
+  "1fb1c1eb76": {
+   "system": "recordings",
+   "id": "MNI_M_UMANG_00036",
+   "speaker": "M",
+   "style": "UMANG",
+   "role": "test",
+   "seconds": 16.42
+  },
+  "067e5e1e4c": {
+   "system": "meiteilon",
+   "id": "MNI_F_ANGER_00315",
+   "speaker": "F",
+   "style": "ANGER",
+   "role": "test",
+   "seconds": 3.71
+  },
+  "1826f1e4a8": {
+   "system": "omnivoice",
+   "id": "MNI_M_FEAR_00330",
+   "speaker": "M",
+   "style": "FEAR",
+   "role": "test",
+   "seconds": 3.92
+  },
+  "3511c93b23": {
+   "system": "parler",
+   "id": "MNI_F_WIKI_01066",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 14.76
+  },
+  "aad263a1df": {
+   "system": "fastpitch",
+   "id": "MNI_M_WIKI_00057",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 14.12
+  },
+  "3c6db079d4": {
+   "system": "recordings",
+   "id": "MNI_F_NEWS_01377",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 6.71
+  },
+  "cabf01c19e": {
+   "system": "meiteilon",
+   "id": "MNI_M_NEWS_01253",
+   "speaker": "M",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 6.08
+  },
+  "e8fb9b78ff": {
+   "system": "omnivoice",
+   "id": "MNI_F_NEWS_00453",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 5.03
+  },
+  "9b48f78e55": {
+   "system": "parler",
+   "id": "MNI_M_NEWS_00450",
+   "speaker": "M",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 8.11
+  },
+  "993b1e4065": {
+   "system": "fastpitch",
+   "id": "MNI_F_BOOK_00922",
+   "speaker": "F",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 4.02
+  },
+  "1c19d7a32f": {
+   "system": "recordings",
+   "id": "MNI_M_BOOK_00363",
+   "speaker": "M",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 7.02
+  },
+  "fd95f4135b": {
+   "system": "meiteilon",
+   "id": "MNI_F_CONV_01390",
+   "speaker": "F",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 4.15
+  },
+  "7fa6906f86": {
+   "system": "omnivoice",
+   "id": "MNI_M_CONV_01040",
+   "speaker": "M",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 1.94
+  },
+  "6f384b2f00": {
+   "system": "parler",
+   "id": "MNI_F_CONV_01859",
+   "speaker": "F",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 6.19
+  },
+  "b45e23a4c7": {
+   "system": "fastpitch",
+   "id": "MNI_M_CONV_01116",
+   "speaker": "M",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 4.0
+  },
+  "08195bf149": {
+   "system": "recordings",
+   "id": "MNI_F_NAMES_01724",
+   "speaker": "F",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 3.31
+  },
+  "d69287e257": {
+   "system": "meiteilon",
+   "id": "MNI_M_NAMES_01338",
+   "speaker": "M",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 3.67
+  },
+  "0814d39a9a": {
+   "system": "omnivoice",
+   "id": "MNI_F_BB_00029",
+   "speaker": "F",
+   "style": "BB",
+   "role": "test",
+   "seconds": 7.52
+  },
+  "9855574c82": {
+   "system": "parler",
+   "id": "MNI_M_BB_00096",
+   "speaker": "M",
+   "style": "BB",
+   "role": "test",
+   "seconds": 5.6
+  },
+  "82276f62ae": {
+   "system": "fastpitch",
+   "id": "MNI_F_SURPRISE_00092",
+   "speaker": "F",
+   "style": "SURPRISE",
+   "role": "test",
+   "seconds": 11.84
+  },
+  "50e1ec8735": {
+   "system": "recordings",
+   "id": "MNI_M_SAD_00331",
+   "speaker": "M",
+   "style": "SAD",
+   "role": "test",
+   "seconds": 11.75
+  },
+  "c7b6845040": {
+   "system": "meiteilon",
+   "id": "MNI_F_DISGUST_00094",
+   "speaker": "F",
+   "style": "DISGUST",
+   "role": "test",
+   "seconds": 11.85
+  },
+  "0cb2c5d1cb": {
+   "system": "omnivoice",
+   "id": "MNI_M_HAPPY_00201",
+   "speaker": "M",
+   "style": "HAPPY",
+   "role": "test",
+   "seconds": 9.23
+  },
+  "074a6aa3f2": {
+   "system": "fastpitch",
+   "id": "MNI_F_WIKI_00367",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 15.36
+  },
+  "670e583f48": {
+   "system": "recordings",
+   "id": "MNI_M_WIKI_01641",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 3.47
+  },
+  "2e89cc6152": {
+   "system": "meiteilon",
+   "id": "MNI_F_WIKI_01773",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 7.13
+  },
+  "fb5993344e": {
+   "system": "omnivoice",
+   "id": "MNI_M_WIKI_02636",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 5.1
+  },
+  "a3111e89ec": {
+   "system": "parler",
+   "id": "MNI_F_NEWS_00239",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 4.45
+  },
+  "0e679addfc": {
+   "system": "fastpitch",
+   "id": "MNI_M_NEWS_00687",
+   "speaker": "M",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 5.17
+  },
+  "3a74ea8f7e": {
+   "system": "recordings",
+   "id": "MNI_F_BOOK_00876",
+   "speaker": "F",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 3.94
+  },
+  "e451d3b500": {
+   "system": "meiteilon",
+   "id": "MNI_M_BOOK_00470",
+   "speaker": "M",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 7.17
+  },
+  "9327c05203": {
+   "system": "omnivoice",
+   "id": "MNI_F_BOOK_00841",
+   "speaker": "F",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 1.95
+  },
+  "256f88b9c3": {
+   "system": "parler",
+   "id": "MNI_M_BOOK_00439",
+   "speaker": "M",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 8.19
+  },
+  "59016c140e": {
+   "system": "fastpitch",
+   "id": "MNI_F_CONV_02273",
+   "speaker": "F",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 9.46
+  },
+  "3a179b5858": {
+   "system": "recordings",
+   "id": "MNI_M_CONV_02262",
+   "speaker": "M",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 3.38
+  },
+  "16bae745c5": {
+   "system": "meiteilon",
+   "id": "MNI_F_NAMES_02002",
+   "speaker": "F",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 2.97
+  },
+  "874d13232b": {
+   "system": "omnivoice",
+   "id": "MNI_M_NAMES_00411",
+   "speaker": "M",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 2.79
+  },
+  "31b89de8c4": {
+   "system": "parler",
+   "id": "MNI_F_ALEXA_00220",
+   "speaker": "F",
+   "style": "ALEXA",
+   "role": "test",
+   "seconds": 5.09
+  },
+  "21ebbcc94c": {
+   "system": "fastpitch",
+   "id": "MNI_M_ALEXA_00016",
+   "speaker": "M",
+   "style": "ALEXA",
+   "role": "test",
+   "seconds": 3.17
+  },
+  "c71f0ed01e": {
+   "system": "recordings",
+   "id": "MNI_F_UMANG_00010",
+   "speaker": "F",
+   "style": "UMANG",
+   "role": "test",
+   "seconds": 17.54
+  },
+  "35d1dafcf9": {
+   "system": "meiteilon",
+   "id": "MNI_M_UMANG_00036",
+   "speaker": "M",
+   "style": "UMANG",
+   "role": "test",
+   "seconds": 17.95
+  },
+  "bdb2d3b7a1": {
+   "system": "omnivoice",
+   "id": "MNI_F_ANGER_00315",
+   "speaker": "F",
+   "style": "ANGER",
+   "role": "test",
+   "seconds": 3.42
+  },
+  "2e8b48918f": {
+   "system": "parler",
+   "id": "MNI_M_FEAR_00330",
+   "speaker": "M",
+   "style": "FEAR",
+   "role": "test",
+   "seconds": 5.4
+  },
+  "15d8e3d629": {
+   "system": "fastpitch",
+   "id": "MNI_F_WIKI_01066",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 13.83
+  },
+  "ce7ce2eeae": {
+   "system": "recordings",
+   "id": "MNI_M_WIKI_00057",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "test",
+   "seconds": 13.78
+  },
+  "44156d36c4": {
+   "system": "meiteilon",
+   "id": "MNI_F_NEWS_01377",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 6.37
+  },
+  "ad4f665acf": {
+   "system": "omnivoice",
+   "id": "MNI_M_NEWS_01253",
+   "speaker": "M",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 5.99
+  },
+  "cdf3ce463b": {
+   "system": "parler",
+   "id": "MNI_F_NEWS_00453",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 6.76
+  },
+  "4b686e723b": {
+   "system": "fastpitch",
+   "id": "MNI_M_NEWS_00450",
+   "speaker": "M",
+   "style": "NEWS",
+   "role": "test",
+   "seconds": 6.29
+  },
+  "30d92b1b51": {
+   "system": "recordings",
+   "id": "MNI_F_BOOK_00922",
+   "speaker": "F",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 4.27
+  },
+  "7025c48ff9": {
+   "system": "meiteilon",
+   "id": "MNI_M_BOOK_00363",
+   "speaker": "M",
+   "style": "BOOK",
+   "role": "test",
+   "seconds": 7.19
+  },
+  "2c7bb3a321": {
+   "system": "omnivoice",
+   "id": "MNI_F_CONV_01390",
+   "speaker": "F",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 4.41
+  },
+  "d72ad61287": {
+   "system": "parler",
+   "id": "MNI_M_CONV_01040",
+   "speaker": "M",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 3.18
+  },
+  "21ff5a6630": {
+   "system": "fastpitch",
+   "id": "MNI_F_CONV_01859",
+   "speaker": "F",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 6.85
+  },
+  "0655b47582": {
+   "system": "recordings",
+   "id": "MNI_M_CONV_01116",
+   "speaker": "M",
+   "style": "CONV",
+   "role": "test",
+   "seconds": 2.91
+  },
+  "a803684f1c": {
+   "system": "meiteilon",
+   "id": "MNI_F_NAMES_01724",
+   "speaker": "F",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 4.03
+  },
+  "5bb8314f19": {
+   "system": "omnivoice",
+   "id": "MNI_M_NAMES_01338",
+   "speaker": "M",
+   "style": "PROPER NOUN",
+   "role": "test",
+   "seconds": 2.39
+  },
+  "96d32600be": {
+   "system": "parler",
+   "id": "MNI_F_BB_00029",
+   "speaker": "F",
+   "style": "BB",
+   "role": "test",
+   "seconds": 8.99
+  },
+  "2eaa0f44e5": {
+   "system": "fastpitch",
+   "id": "MNI_M_BB_00096",
+   "speaker": "M",
+   "style": "BB",
+   "role": "test",
+   "seconds": 5.54
+  },
+  "8f561e1b51": {
+   "system": "recordings",
+   "id": "MNI_F_SURPRISE_00092",
+   "speaker": "F",
+   "style": "SURPRISE",
+   "role": "test",
+   "seconds": 10.93
+  },
+  "6aa56a9586": {
+   "system": "meiteilon",
+   "id": "MNI_M_SAD_00331",
+   "speaker": "M",
+   "style": "SAD",
+   "role": "test",
+   "seconds": 9.42
+  },
+  "5e479adee8": {
+   "system": "omnivoice",
+   "id": "MNI_F_DISGUST_00094",
+   "speaker": "F",
+   "style": "DISGUST",
+   "role": "test",
+   "seconds": 10.82
+  },
+  "06e4480f09": {
+   "system": "parler",
+   "id": "MNI_M_HAPPY_00201",
+   "speaker": "M",
+   "style": "HAPPY",
+   "role": "test",
+   "seconds": 11.28
+  },
+  "c758b8b904": {
+   "system": "recordings",
+   "id": "MNI_M_WIKI_00057",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "practice",
+   "seconds": 13.78
+  },
+  "a7be164759": {
+   "system": "fastpitch",
+   "id": "MNI_F_NEWS_01377",
+   "speaker": "F",
+   "style": "NEWS",
+   "role": "practice",
+   "seconds": 8.05
+  },
+  "fe4d5ec9c9": {
+   "system": "recordings",
+   "id": "MNI_F_WIKI_01066",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "attention",
+   "seconds": 15.26
+  },
+  "2ae2073036": {
+   "system": "recordings",
+   "id": "MNI_M_WIKI_01641",
+   "speaker": "M",
+   "style": "WIKI",
+   "role": "practice",
+   "seconds": 3.47
+  },
+  "8f9c2c68b5": {
+   "system": "fastpitch",
+   "id": "MNI_F_WIKI_01773",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "practice",
+   "seconds": 7.11
+  },
+  "3038b0fbd5": {
+   "system": "recordings",
+   "id": "MNI_F_WIKI_00367",
+   "speaker": "F",
+   "style": "WIKI",
+   "role": "attention",
+   "seconds": 14.6
+  }
+ }
+}

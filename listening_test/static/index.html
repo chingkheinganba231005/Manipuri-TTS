@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rate Manipuri speech</title>
+<meta name="description" content="A 10-minute anonymous listening test for Manipuri speakers.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+
+<section id="welcome" hidden>
+ <h1>Rate Manipuri speech</h1>
+ <p class="lead">You will hear 23 short Manipuri sentences, one at a time. Some were spoken by people, others
+ were made by computer programs. For each one, tell us how natural it sounds and how well the words are
+ pronounced.</p>
+ <ul class="facts">
+  <li><b>About 10 minutes</b></li>
+  <li><b>Anonymous:</b> no name or email</li>
+  <li><b>Headphones or earphones</b> help, in a quiet place</li>
+  <li><b>You can take a break</b>: your answers stay on this device until you finish</li>
+ </ul>
+ <p class="small">This test is part of a research project on Manipuri speech technology at the University of
+ Hong Kong. Answers are stored without names and reported only as averages. Taking part is voluntary, and you
+ can stop at any time. <span id="contactLine">About the project: <a id="contact" target="_blank" rel="noopener"></a></span></p>
+ <label class="check"><input type="checkbox" id="consent"><span>I am 18 or older and agree to take part.</span></label>
+ <button class="primary" id="start" disabled>Start</button>
+</section>
+
+<section id="about" hidden>
+ <h2>A little about you</h2>
+ <fieldset class="choice" data-q="l1">
+  <legend>Is Manipuri (Meiteilon) your first language?</legend>
+  <button data-v="manipuri">Yes</button>
+  <button data-v="fluent">No, but I speak it fluently</button>
+  <button data-v="no">No</button>
+ </fieldset>
+ <fieldset class="choice" data-q="reads_mm">
+  <legend>Can you read Meitei Mayek?</legend>
+  <button data-v="yes">Yes</button>
+  <button data-v="little">A little</button>
+  <button data-v="no">No</button>
+ </fieldset>
+ <fieldset class="choice" data-q="device">
+  <legend>What are you listening with?</legend>
+  <button data-v="headphones">Headphones or earphones</button>
+  <button data-v="speaker">Phone or computer speaker</button>
+ </fieldset>
+ <button class="primary" id="aboutNext" disabled>Continue</button>
+</section>
+
+<section id="notfit" hidden>
+ <h2>Thank you!</h2>
+ <p>This test needs people who speak Manipuri. If you know Manipuri speakers, please share it with them.</p>
+ <button class="primary share">Share this test</button>
+</section>
+
+<section id="how" hidden>
+ <h2>How to rate</h2>
+ <p>Press <b>Play</b>. The sentence is also written below in Meitei Mayek. When it has finished, answer two
+ questions:</p>
+ <div class="explain">
+  <p><b>1. How natural does it sound?</b><br>Does it sound like a real person speaking?<br>
+  <span class="ends">1&nbsp;Bad &nbsp;· 2&nbsp;Poor &nbsp;· 3&nbsp;Fair &nbsp;· 4&nbsp;Good &nbsp;· 5&nbsp;Excellent</span></p>
+  <p><b>2. How correct is the pronunciation?</b><br>Are the sounds, the words and their tones right? Judge
+  how the words are said, not the voice.<br>
+  <span class="ends">1&nbsp;Very&nbsp;poor &nbsp;· 2&nbsp;Poor &nbsp;· 3&nbsp;Fair &nbsp;· 4&nbsp;Good &nbsp;· 5&nbsp;Perfect</span></p>
+ </div>
+ <p>There are no right or wrong answers: we want your own impression. You can play a sentence again as often as
+ you like.</p>
+ <p>First come <b>two practice sentences</b>. Their answers are not counted.</p>
+ <button class="primary" id="practiceStart">Start practice</button>
+</section>
+
+<section id="ready" hidden>
+ <h2>Well done</h2>
+ <p>Now the real test: <b><span id="nTest">21</span> sentences</b>. It takes about 8 minutes.</p>
+ <button class="primary" id="testStart">Begin</button>
+</section>
+
+<section id="trial" hidden>
+ <div class="progress"><span id="stepLabel"></span><div class="bar"><div id="barFill"></div></div></div>
+ <button class="play" id="play"><span class="icon" aria-hidden="true"></span><span id="playLabel">Play</span></button>
+ <p class="mayek" id="sentence" lang="mni"></p>
+ <p class="hint" id="hint">Listen to the whole sentence first.</p>
+ <fieldset class="scale" data-q="nat" disabled>
+  <legend>How natural does it sound?</legend>
+  <div class="opts">
+   <button data-v="1"><b>1</b><span>Bad</span></button>
+   <button data-v="2"><b>2</b><span>Poor</span></button>
+   <button data-v="3"><b>3</b><span>Fair</span></button>
+   <button data-v="4"><b>4</b><span>Good</span></button>
+   <button data-v="5"><b>5</b><span>Excellent</span></button>
+  </div>
+ </fieldset>
+ <fieldset class="scale" data-q="pron" disabled>
+  <legend>How correct is the pronunciation, including tone?</legend>
+  <div class="opts">
+   <button data-v="1"><b>1</b><span>Very poor</span></button>
+   <button data-v="2"><b>2</b><span>Poor</span></button>
+   <button data-v="3"><b>3</b><span>Fair</span></button>
+   <button data-v="4"><b>4</b><span>Good</span></button>
+   <button data-v="5"><b>5</b><span>Perfect</span></button>
+  </div>
+ </fieldset>
+ <p class="error" id="audioError" hidden>The sound did not load. Check your connection and press Play again.</p>
+ <button class="primary" id="next" disabled>Next</button>
+</section>
+
+<section id="finish" hidden>
+ <h2>Almost done</h2>
+ <label for="comment">Anything you would like to tell us? (optional)</label>
+ <textarea id="comment" rows="4" maxlength="1500" placeholder="For example, which sentences sounded wrong and why"></textarea>
+ <button class="primary" id="send">Send my answers</button>
+</section>
+
+<section id="sending" hidden>
+ <h2>Sending…</h2>
+</section>
+
+<section id="thanks" hidden>
+ <h1>Thank you!</h1>
+ <p>Your answers have been received. You have helped build speech technology for Manipuri.</p>
+ <p>The more Manipuri speakers take part, the more reliable the results. Please share the test.</p>
+ <button class="primary share">Share this test</button>
+</section>
+
+<section id="failed" hidden>
+ <h2>Your answers are saved here</h2>
+ <p>They could not be sent automatically. Please try again in a moment. If it still does not work, download
+ them and send the file to the person who shared this test with you.</p>
+ <button class="primary" id="retry">Try again</button>
+ <button class="secondary" id="download">Download my answers</button>
+ <button class="secondary" id="copy">Copy my answers</button>
+</section>
+
+<p class="toast" id="toast" hidden></p>
+</main>
+<audio id="audio" preload="auto"></audio>
+<script src="app.js"></script>
+</body>
+</html>

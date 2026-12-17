@@ -840,7 +840,7 @@ assets and the ablations:
 | 2b. text BERT | `python -m meiteilon.text_pretrain --text wiki.txt --manifest data/rasa_mni/train.jsonl --exclude data/rasa_mni/val.jsonl data/rasa_mni/test.jsonl --out runs/bert` | `runs/bert/bert.pt` |
 | 3. prosody models | `python -m meiteilon.train --config configs/E_full.yaml` (and C, D) | `runs/E_full/` |
 | 4. vocoder (optional) | `python scripts/prepare_bigvgan_finetune.py ...` (recordings, then GTA mels with `--init_from`), then BigVGAN's `train.py` beside `scripts/prune_checkpoints.py` | fine-tuned generator |
-| 5. evaluation | `python -m meiteilon.evaluate ...`, `python scripts/mos_kit.py make ...` | metrics, listening test |
+| 5. evaluation | `python -m meiteilon.evaluate ...`, `python scripts/listening_test.py build ...` | metrics, listening test |
 | use | `python -m meiteilon.synthesize --ckpt runs/E_full/best.pt --text "..."` | wav |
 
 Every training run resumes from `last.pt`, so the same command continues
@@ -883,11 +883,15 @@ Objective (`meiteilon.evaluate`, test split, 300 sentences):
   4.6 % is the acoustic model's;
 * `--system recording`: the recordings through the vocoder, the ceiling.
 
-Subjective: a blind MOS test (`scripts/mos_kit.py`) with native listeners,
-rating naturalness and pronunciation (including tone) from 1 to 5. Suggested:
-30 sentences × {recording, B, E, plus others if time allows}, at least 10
-listeners, each listener in a different random order; report the mean with a
-95 % confidence interval.
+Subjective: a blind MOS test with native listeners (`listening_test/`, built and
+scored by `scripts/listening_test.py`), rating naturalness and pronunciation
+(including tone) from 1 to 5 on a phone-friendly page that sends the answers to a
+Google Sheet. The 40 benchmark sentences × {recordings, MeiteiLon, OmniVoice,
+Parler-TTS, FastPitch} are split into 10 balanced groups: each listener rates 20
+sentences, 4 per system (2 per speaker), plus 2 practice clips and an attention
+check (a recording played backwards). Reported: the mean per system with a 95 %
+confidence interval, and Wilcoxon signed-rank tests on the listeners' paired
+means, Holm-corrected.
 
 **Benchmark against the other Manipuri TTS systems** (`meiteilon.benchmark`,
 [`benchmark/`](../benchmark/README.md)). 40 test sentences (20 per speaker,

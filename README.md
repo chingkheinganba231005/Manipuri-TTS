@@ -106,14 +106,18 @@ references. [docs/REVIEW_v2.md](docs/REVIEW_v2.md) has what changed from the v2 
   * The transcript check and the vocoder check.
   * Calibration, and tuning of the sampling and the quality class.
   * A [benchmark](benchmark/) against every other Manipuri TTS system that could be run.
-  * A blind listening kit for native speakers (30 sentence pairs), made from the full model.
+  * An online listening test for native speakers ([`listening_test/`](listening_test/)): a
+    phone-friendly page, 10 minutes per listener, MeiteiLon against the recordings and the three
+    other systems on the benchmark sentences, answers collected in a Google Sheet.
 * **Tested:**
   * Every stage runs end to end on a small synthetic corpus with the Rasa layout
     (`tests/fake_rasa.py`).
-  * 175 tests pass in about a minute on a CPU. The JavaScript ones need Node, and the browser
+  * 180 tests pass in about a minute on a CPU. The JavaScript ones need Node, and the browser
     engine's an exported model (`WEB_MODEL_DIR`) and onnxruntime-node (`ORT_NODE_DIR`).
 * **Next:**
-  * The listening test with native speakers, on the polished model.
+  * Running the listening test: publish it with
+    [`notebooks/MeiteiLon_Listening_Test_Colab.ipynb`](notebooks/MeiteiLon_Listening_Test_Colab.ipynb)
+    and find at least 20 native listeners ([how](listening_test/README.md#finding-listeners)).
   * The vocoder fine-tune on the model's own output. It ran out of memory on the 24 GB L4 of the
     polish run; the preparation now sizes the batch and the audio segments to the GPU. It is the
     last step of [`notebooks/MeiteiLon_Polish_Colab.ipynb`](notebooks/MeiteiLon_Polish_Colab.ipynb),
@@ -334,7 +338,7 @@ Spaces are free for everyone. So the model runs in each visitor's browser instea
 | **Phrasing and pauses** | at every space and punctuation mark, the gap class against the recording's: accuracy, pause precision, recall and F1, pause rates | `meiteilon.evaluate --mode free` |
 | **Naturalness** | UTMOS22 (predicted MOS, 1 to 5) | `meiteilon.benchmark`, `meiteilon.data.quality` |
 | **Sound quality** | DNSMOS P.835 (signal, background, overall); mel-cepstral distortion; duration ratio | `meiteilon.benchmark`, `meiteilon.evaluate` |
-| **Listeners** | blind MOS test for native speakers, rating naturalness and pronunciation (tone included) from 1 to 5; one HTML page, scored with confidence intervals | `scripts/mos_kit.py` |
+| **Listeners** | blind MOS test for native speakers, rating naturalness and pronunciation (tone included) from 1 to 5; a phone-friendly page with balanced groups and an attention check, scored with confidence intervals and paired tests | `listening_test/`, `scripts/listening_test.py` |
 
 ## Quick start
 
@@ -434,7 +438,7 @@ wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", breaks={0: "
 | `scripts/export_model.py` | writes a small inference checkpoint |
 | `python -m meiteilon.web_export` | exports a model to ONNX for the browser and checks it against PyTorch from the same noise (`--check`) |
 | `scripts/build_web_space.py` | builds the in-browser demo: export, check, example clips, then uploads the model files and the page (a free static Space). `--dry_run` builds a folder to serve locally |
-| `scripts/mos_kit.py` | blind listening test (MOS) as one HTML page, and its scoring |
+| `scripts/listening_test.py` | builds the online listening test (clips, balanced groups, page) and scores the answers |
 | `scripts/silent_vowels.py` | is the written inherent vowel spoken? Its length in the recordings and in the model's prediction, by consonant letter and by what comes before it |
 
 ## What was found along the way
@@ -523,7 +527,8 @@ docs/           architecture, measurements and references; review of the v2 prot
 scripts/        script conversion, text audit, vocoder fine-tuning, export, demo build, listening test, vowel check
 web/            the in-browser demo: page, JavaScript text frontend, ONNX engine, worker
 paper/          the paper: LaTeX source, bibliography, figures and the script that draws them
-notebooks/      Colab notebooks: training, polishing a trained model, and publishing the demo
+listening_test/ the online listening test: page, clips, Google Sheet collector, key
+notebooks/      Colab notebooks: training, polishing a trained model, publishing the demo and the listening test
 tests/          unit tests and an end-to-end pipeline test on synthetic data
 ```
 
@@ -546,8 +551,8 @@ pytest -m "not slow"      # without the end-to-end pipeline test
   * Does each word's pattern of LEVEL and FALL match how it is said?
   * Some spellings stand for two words of different tone. For example, ꯃꯤ is "man" with a falling
     tone and "spider" with a level one. Such spellings get the class of the more frequent word.
-* The listening test (`scripts/mos_kit.py`): native listeners are the final judge of naturalness and
-  tone.
+* The listening test ([`listening_test/`](listening_test/)): native listeners are the final judge of
+  naturalness and tone.
 
 `scripts/audit_text.py` writes the review sheets.
 
