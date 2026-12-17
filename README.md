@@ -83,11 +83,14 @@ references. [docs/REVIEW_v2.md](docs/REVIEW_v2.md) has what changed from the v2 
 
 ## Status
 
-* **The full model is trained, calibrated and benchmarked.**
+* **The full model is trained, polished, calibrated and benchmarked.**
   * `configs/final.yaml`: 42.9 M trainable parameters plus the frozen 3.4 M-parameter BERT.
   * 150,000 steps on one A100 (bf16), then `calibrate --tune` and the benchmark (below).
-  * It has the lowest character error rate and the closest melody of every Manipuri TTS system
-    tested. On naturalness it is second, behind OmniVoice.
+  * The polish run (one L4) refitted the pause and pitch heads, which had overfit, and chose the
+    run's last weights with refitted heads (below).
+  * It has the lowest character and word error rates and the closest melody of every Manipuri TTS
+    system tested. The speech recognizer even makes fewer errors on it than on the real recordings
+    (CER 0.045 against 0.049). On naturalness it is second, behind OmniVoice.
   * A demo runs on a [Hugging Face Space](https://huggingface.co/spaces/Chingkheinganba/meiteilon).
 * **Shipped** in [`assets/`](assets):
   * The tone lexicon, from an aligner trained on the full corpus and tone discovery.
@@ -102,13 +105,13 @@ references. [docs/REVIEW_v2.md](docs/REVIEW_v2.md) has what changed from the v2 
 * **Tested:**
   * Every stage runs end to end on a small synthetic corpus with the Rasa layout
     (`tests/fake_rasa.py`).
-  * 163 tests pass in under three minutes on a CPU.
-* **Next, for naturalness**
-  ([`notebooks/MeiteiLon_Polish_Colab.ipynb`](notebooks/MeiteiLon_Polish_Colab.ipynb), one "Run
-  all"):
-  * Refit the pause and pitch heads, which overfit late in the run (see below).
-  * Fine-tune the vocoder on the model's own output.
-  * Recalibrate, then benchmark again.
+  * 165 tests pass in under three minutes on a CPU.
+* **Next, for naturalness:**
+  * The listening test with native speakers, on the polished model.
+  * The vocoder fine-tune on the model's own output. It ran out of memory on the 24 GB L4 of the
+    polish run; the preparation now sizes the batch and the audio segments to the GPU. It is the
+    last step of [`notebooks/MeiteiLon_Polish_Colab.ipynb`](notebooks/MeiteiLon_Polish_Colab.ipynb),
+    which skips everything already done.
 
 ## Results so far
 
@@ -124,46 +127,88 @@ speaker, from every style, each 4 to 20 words long. The same code scores every s
 | recordings through our vocoder | 0.050 | 0.249 | 3.80 | 3.25 | 0.994 | 24 |
 | AI4Bharat Indic-TTS FastPitch (Bengali script) | 0.124 | 0.307 | 2.38 | 3.08 | 0.359 | 324 |
 | AI4Bharat Indic Parler-TTS | 0.181 | 0.434 | 2.87 | 3.21 | 0.306 | 344 |
-| k2-fsa OmniVoice (zero-shot voice cloning, 2026) | 0.096 | **0.254** | **3.96** | **3.36** | 0.447 | 334 |
-| **MeiteiLon TTS, full model (42.9 M), 150k-step GPU run** | **0.066** | 0.269 | 3.39 | 3.25 | **0.674** | 251 |
+| k2-fsa OmniVoice (zero-shot voice cloning, 2026) | 0.096 | 0.254 | **3.96** | **3.36** | 0.447 | 334 |
+| **MeiteiLon TTS, polished (heads refitted, step 150k)** | **0.045** | **0.228** | 3.36 | 3.27 | **0.674** | 249 |
+| MeiteiLon TTS, full model (42.9 M), 150k-step GPU run, step 50k | 0.066 | 0.269 | 3.39 | 3.25 | **0.674** | 251 |
 | MeiteiLon, CPU demo model (4.8 M), step 10k of 150k | 0.163 | 0.482 | 2.56 | 3.13 | 0.584 | 269 |
 | MeiteiLon, CPU demo model (4.8 M), step 16k of 150k | 0.117 | 0.405 | 2.67 | 3.14 | 0.594 | 267 |
 | MeiteiLon, same, step 16k, temperature 0.667 | 0.134 | 0.417 | 2.67 | 3.12 | 0.591 | 271 |
 | MeiteiLon, CPU demo model (4.8 M), step 20k of 150k | 0.098 | 0.386 | 2.70 | 3.16 | 0.647 | **247** |
 | MeiteiLon, CPU demo model (4.8 M), step 30k of 150k, temperature 0.667 | 0.092 | 0.360 | 2.81 | 3.13 | 0.643 | 255 |
 
-The full model's row is `best_asr.pt`, the weights the run kept as the most intelligible (step
-50,000), calibrated and tuned: the tuner chose temperature 0.8 and guidance 0.7 on validation
-sentences (below). The demo rows sample with temperature 0.3 and guidance 1.5 unless the row says
+The polished row is the model to use: the run's last weights (step 150,000) with the pause and pitch
+heads refitted, calibrated and tuned again (temperature 0.8, guidance 1.5), with NVIDIA's pretrained
+vocoder (see "The polish run" below). The full model's row is `best_asr.pt`, the weights the run kept
+as the most intelligible (step 50,000), calibrated and tuned: the tuner chose temperature 0.8 and
+guidance 0.7 on validation sentences (below). The demo rows sample with temperature 0.3 and guidance 1.5 unless the row says
 otherwise. The step-16k temperature-0.667 row is the setting an earlier rule of `calibrate --tune`
 chose; it is as natural (UTMOS 2.67) but less intelligible, so the tuner now keeps the lowest error
 rate unless another setting measurably sounds better ([docs](docs/ARCHITECTURE.md), section 3.8).
 
 What this says:
 
-* **Intelligibility: MeiteiLon has the lowest character error rate of all the systems.**
-  * CER 0.066, against 0.096 for OmniVoice, 0.124 for FastPitch and 0.181 for Parler-TTS. The
-    recordings themselves score 0.049.
-  * Word errors (WER 0.269) are just above OmniVoice's (0.254) and below FastPitch's (0.307) and
-    Parler-TTS's (0.434). The recordings score 0.240.
+* **Intelligibility: MeiteiLon has the lowest character and word error rates of all the systems.**
+  * CER 0.045, against 0.096 for OmniVoice, 0.124 for FastPitch and 0.181 for Parler-TTS.
+  * WER 0.228, against 0.254 for OmniVoice, 0.307 for FastPitch and 0.434 for Parler-TTS.
+  * The recordings themselves score 0.049 and 0.240. Clean, careful synthetic speech can be easier
+    for a recognizer than a real speaker; it does not mean it sounds more human.
+  * The polish cut the error rates from 0.066 and 0.269.
 * **Tone and intonation: MeiteiLon is the best, by a wide margin.**
   * Its pitch contours correlate 0.674 with the real speaker's on the same sentence, against 0.447
     for OmniVoice and 0.359 and 0.306 for the AI4Bharat systems.
-  * They are 83 cents closer than OmniVoice's (251 against 334).
+  * They are 85 cents closer than OmniVoice's (249 against 334).
   * This is the job of the tone lexicon and the syllable prosody model.
 * **Naturalness is the remaining gap.**
-  * UTMOS 3.39: up from 2.81 for the demo model, above Parler-TTS (2.87) and FastPitch (2.38), but
-    below OmniVoice (3.96) and the recordings (3.81).
-  * Audio quality (DNSMOS 3.25) equals the recordings' (3.25); OmniVoice's is 3.36.
+  * UTMOS 3.36 (3.39 before the polish, a difference within the noise of 40 sentences): up from
+    2.81 for the demo model, above Parler-TTS (2.87) and FastPitch (2.38), but below OmniVoice
+    (3.96) and the recordings (3.81).
+  * Audio quality (DNSMOS 3.27) is above the recordings' (3.25); OmniVoice's is 3.36.
   * Note that UTMOS rates OmniVoice above the real recordings. A predicted score is not the last
     word on naturalness: native listeners are, and the listening kit is ready.
 * **The strongest other system is OmniVoice**, a 2026 zero-shot model for over 600 languages.
   * It hears 7 to 8 s of the real speaker before every sentence, and its model is licensed for
     non-commercial use only (CC-BY-NC-4.0).
-  * Its sentences are 11 % shorter than the speakers' own; MeiteiLon's are 2 % longer.
+  * Its sentences are 11 % shorter than the speakers' own; MeiteiLon's are 0.6 % longer.
 * **The vocoder is transparent:** CER 0.050 against 0.049, UTMOS 3.80 against 3.81, pitch
-  correlation 0.994. So the remaining gap is the acoustic model's, and the next step targets it
-  (below).
+  correlation 0.994. So the remaining gap is in the mels the acoustic model makes. Fine-tuning the
+  vocoder on those mels is the next step (below).
+
+### The polish run
+
+One "Run all" of [`notebooks/MeiteiLon_Polish_Colab.ipynb`](notebooks/MeiteiLon_Polish_Colab.ipynb)
+on an NVIDIA L4 (24 GB), with no new training of the main model:
+
+* **Refit of the pause and pitch heads** (`scripts/refit_heads.py`, on the trained model's own
+  encoder states). A head is replaced only if its validation loss falls by at least 0.01.
+
+  | validation loss | as trained | refitted |
+  |---|---|---|
+  | pauses, step-50k weights | 0.831 | 0.697 (replaced) |
+  | pitch contours, step-50k weights | 0.747 | 0.747 (no refit did better: kept) |
+  | pauses, step-150k weights | 1.182 | 0.718 (replaced) |
+  | pitch contours, step-150k weights | 0.982 | 0.941 (replaced) |
+
+* **Choice** (`scripts/choose_model.py`, 40 validation sentences, each model with its own tuned
+  sampling): the lowest error rate, unless another model is measurably more natural.
+
+  | model | CER | WER | UTMOS |
+  |---|---|---|---|
+  | as trained, step 50k (`best_asr.pt`) | 0.043 | 0.200 | 3.350 |
+  | step 50k, heads refitted | 0.039 | 0.202 | **3.412** |
+  | **step 150k, heads refitted (chosen)** | **0.038** | **0.180** | 3.399 |
+
+  * The last weights win once their heads are refitted: their decoder kept improving to step 150k
+    (see the training run below), and the overfit heads were what held them back.
+  * Against the trained model the choice is 0.049 ± 0.045 UTMOS more natural: within the noise.
+* **Calibration of the chosen model:** durations 0.38 % fast (scale 1.0038). The tuner chose
+  temperature 0.8 and guidance 1.5 (CER 0.038, UTMOS 3.40, the most natural of 12 settings, from
+  2.88 at temperature 0.3 without guidance). The quality classes again made no clear difference
+  (class 4: UTMOS 3.436 against 3.399, below the 0.05 margin), so the model speaks as "unknown".
+* **The vocoder fine-tune ran out of GPU memory** on the L4. NVIDIA's batch of four 2.7-second
+  segments needs about 58 GB: measured here, 3.6 GB plus 0.21 GB per thousand audio samples in the
+  batch. `scripts/prepare_bigvgan_finetune.py` now sizes the batch and the segments to the GPU (2 ×
+  32,768 samples, about 17 GB, on an L4), so the notebook's last step can run there.
+* The exported model is `runs/polish/meiteilon_polished.pt` (185.5 MB) on Drive.
 
 ### The full training run
 
@@ -461,8 +506,8 @@ pytest -m "not slow"      # without the end-to-end pipeline test
 
 ## Roadmap
 
-1. The full training run and its benchmark (done); the polish step for naturalness, a listening test
-   with native speakers, and a paper.
+1. The full training run, its benchmark and the polish of its pause and pitch heads (done); the
+   vocoder fine-tune, a listening test with native speakers, and a paper.
 2. Manipuri speech recognition (STT).
 3. A Manipuri language model.
 4. A Manipuri voice chatbot built from the three.

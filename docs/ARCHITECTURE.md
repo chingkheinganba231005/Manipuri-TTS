@@ -912,6 +912,7 @@ The scores so far (`benchmark/results.json`):
 | AI4Bharat Indic-TTS FastPitch (Bengali script) | 0.124 | 0.307 | 2.38 | 3.08 | 0.359 | 324 |
 | AI4Bharat Indic Parler-TTS | 0.181 | 0.434 | 2.87 | 3.21 | 0.306 | 344 |
 | k2-fsa OmniVoice (zero-shot voice cloning) | 0.096 | 0.254 | 3.96 | 3.36 | 0.447 | 334 |
+| MeiteiLon, polished: step 150k with the pause and pitch heads refitted (below) | 0.045 | 0.228 | 3.36 | 3.27 | 0.674 | 249 |
 | MeiteiLon, full model (42.9 M parameters), 150k-step GPU run, `best_asr.pt` (step 50k) | 0.066 | 0.269 | 3.39 | 3.25 | 0.674 | 251 |
 | MeiteiLon, small CPU model (4.8 M parameters), step 10k | 0.163 | 0.482 | 2.56 | 3.13 | 0.584 | 269 |
 | MeiteiLon, small CPU model (4.8 M parameters), step 16k | 0.117 | 0.405 | 2.67 | 3.14 | 0.594 | 267 |
@@ -983,6 +984,26 @@ against 0.254). Naturalness remains the gap: UTMOS 3.39, above Parler-TTS
 (3.81). Its audio quality matches the recordings' (DNSMOS 3.25). UTMOS rates
 OmniVoice above the real recordings, so the listening test is the final
 judge of naturalness.
+
+**The polished model.** One run on an L4, with no new training of the main
+model, refitted the overfit pause and pitch heads (`scripts/refit_heads.py`,
+on the trained model's own encoder states) for `best_asr.pt` (step 50k) and
+for the last weights (step 150k), recalibrated and retuned each, and kept the
+best on 40 validation sentences (`scripts/choose_model.py`). The refits cut
+the pause head's validation loss from 0.831 to 0.697 (step 50k) and from 1.182
+to 0.718 (step 150k), and the pitch-contour head's from 0.982 to 0.941 (step
+150k; at step 50k no refit beat the trained head's 0.747). On validation, the
+step-150k weights with refitted heads had the lowest error rates (CER 0.038,
+WER 0.180, against 0.043 and 0.200 for `best_asr.pt`) at UTMOS 3.40 (3.35):
+their decoder had kept improving to the end, and the overfit heads were what
+held them back. Tuned to temperature 0.8 and guidance 1.5, this model is the
+most intelligible system on the benchmark, ahead even of the recordings as the
+recognizer hears them (CER 0.045 and WER 0.228, against 0.049 and 0.240),
+with the same melody (0.674, 249 cents) and the same naturalness within the
+noise (UTMOS 3.36). The vocoder fine-tune of that run ran out of memory: one
+BigVGAN-v2 training step needs 3.6 GB plus 0.21 GB per thousand samples
+(measured), about 58 GB for NVIDIA's 4 × 65,536 against the L4's 22 GB. The
+preparation now sizes the batch to the GPU.
 
 Calibration found the raw durations only 0.85 % fast (scale 1.0085; the demo
 model's were 9 % fast) and raised pause F1 from 0.716 to 0.731 at spaces and

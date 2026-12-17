@@ -7662,5 +7662,22 @@
   },
   "note": "The full model (42.9 M parameters) after its 150k-step GPU run: best_asr.pt (step 50k), calibrated, temperature 0.8, guidance 0.7, quality class 0. Summary as printed by the run (rounded to 3 decimals); the per-sentence rows stay in the run's own runs/bench/results.json.",
   "rows": []
+ },
+ "meiteilon_polished_acoustic": {
+  "summary": {
+   "n": 40,
+   "cer": 0.045,
+   "wer": 0.228,
+   "utmos": 3.357,
+   "dnsmos_ovrl": 3.269,
+   "dnsmos_sig": 3.497,
+   "dnsmos_bak": 4.148,
+   "f0_corr": 0.674,
+   "f0_rmse_cents": 249.335,
+   "vuv_err": 0.09,
+   "dur_ratio": 1.006
+  },
+  "note": "The polished full model: the run's last weights (step 150k) with the pause and pitch heads refitted (scripts/refit_heads.py), calibrated and tuned again (temperature 0.8, guidance 1.5, quality class 0), chosen over best_asr.pt and the refit of best_asr.pt on validation sentences (scripts/choose_model.py). NVIDIA's pretrained BigVGAN-v2: the vocoder fine-tune did not run (out of memory on a 24 GB L4). Summary as printed by the polish run (rounded to 3 decimals); the per-sentence rows stay in runs/polish/bench/results.json.",
+  "rows": []
  }
 }

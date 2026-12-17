@@ -42,6 +42,29 @@ from meiteilon.vocoder import BIGVGAN_REPO, fetch_bigvgan  # noqa: E402
 
 SPLITS = {"train": "train.txt", "val": "val.txt", "test": "test_unseen.txt"}
 
+# Memory of one BigVGAN-v2 training step (generator, both discriminators, AdamW), measured: 3.6 GB for the
+# weights, gradients and optimizer states plus 0.21 GB per thousand audio samples in the batch. NVIDIA's batch
+# of 4 x 65,536 samples therefore needs about 58 GB: it fits an A100 80 GB and runs out of an L4's 22 GB.
+GB_PER_1K_SAMPLES = 0.21
+FIXED_GB = 6.0      # the 3.6 GB above, plus the CUDA context and headroom
+# (batch, segment samples), in order of preference: NVIDIA's own setting first
+BATCH_CHOICES = ((4, 65536), (2, 65536), (2, 32768), (1, 32768), (1, 16384))
+
+
+def auto_batch(gpu_gb: float) -> tuple[int, int]:
+    """The largest (batch size, segment size) whose training step fits a GPU of `gpu_gb` GB."""
+    budget = (gpu_gb - FIXED_GB) / GB_PER_1K_SAMPLES * 1000
+    for batch, segment in BATCH_CHOICES:
+        if batch * segment <= budget:
+            return batch, segment
+    return BATCH_CHOICES[-1]
+
+
+def gpu_memory_gb() -> float | None:
+    if not torch.cuda.is_available():
+        return None
+    return torch.cuda.get_device_properties(0).total_memory / 2**30
+
 
 def write_filelists(data_dir: Path, out: Path, segment_frames: int, gta: bool) -> dict:
     lists = out / "filelists"
@@ -107,9 +130,15 @@ def main() -> None:
     ap.add_argument("--gta_ckpt", default=None, help="MeiteiLon TTS checkpoint: write GTA mels (gta mode)")
     ap.add_argument("--mels_dir", default=None,
                     help="where to write the GTA mels (default <out>/gta_mels; about 7 GB for all of Rasa)")
-    ap.add_argument("--batch_size", type=int, default=4,
-                    help="per GPU. NVIDIA pretrained with 32 over 8 GPUs, i.e. 4 per GPU; 8 ran out of an A100's "
-                         "80 GB with 65,536-sample segments. On a 24 GB GPU (L4) use 2")
+    ap.add_argument("--batch_size", type=int, default=0,
+                    help="per GPU; 0 (default): the largest that fits this machine's GPU, with --segment_size. "
+                         "NVIDIA pretrained with 32 over 8 GPUs (4 per GPU) and 65,536-sample segments, which "
+                         "needs about 58 GB")
+    ap.add_argument("--segment_size", type=int, default=0,
+                    help="audio samples per training segment (a multiple of 256); 0: chosen with --batch_size, "
+                         "or the pretrained 65,536 when the batch size is given")
+    ap.add_argument("--gpu_gb", type=float, default=None,
+                    help="size the batch for a GPU of this many GB instead of this machine's")
     ap.add_argument("--num_workers", type=int, default=4)
     ap.add_argument("--learning_rate", type=float, default=None, help="optional override")
     ap.add_argument("--gta_steps", type=int, default=32)
@@ -128,7 +157,22 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     folder = fetch_bigvgan(args.pretrained, args.hf_token, weights=False)
     h = json.loads((folder / "config.json").read_text())
-    h["batch_size"] = args.batch_size
+    batch, segment = args.batch_size, args.segment_size
+    if not batch:
+        gb = args.gpu_gb or gpu_memory_gb()
+        if gb is None:
+            batch, auto_segment = BATCH_CHOICES[0]
+            print(f"no GPU here: batch {batch} x {auto_segment} samples (about 58 GB); "
+                  "pass --gpu_gb to size it for the training GPU")
+        else:
+            batch, auto_segment = auto_batch(gb)
+            print(f"GPU of {gb:.1f} GB: batch {batch} x {auto_segment} samples")
+        segment = segment or auto_segment
+    if segment:
+        if segment % h["hop_size"]:
+            raise SystemExit(f"--segment_size must be a multiple of {h['hop_size']}")
+        h["segment_size"] = segment
+    h["batch_size"] = batch
     h["num_workers"] = args.num_workers
     if args.learning_rate:
         h["learning_rate"] = args.learning_rate
