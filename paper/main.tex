@@ -214,42 +214,16 @@ duration model learns the difference from data.
 \section{Acoustic Model}
 \label{sec:model}
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\begin{tikzpicture}[
-  font=\footnotesize,
-  node distance=2.2mm,
-  box/.style={draw=black!65, rounded corners=1.5pt, fill=black!5, align=center,
-              text width=50mm, inner sep=2.2pt, minimum height=6.2mm},
-  side/.style={draw=black!65, dashed, rounded corners=1.5pt, fill=white, align=center,
-               text width=21mm, inner sep=2pt, minimum height=6.2mm, font=\scriptsize},
-  arr/.style={-{Stealth[length=1.6mm]}, black!75, line width=0.5pt},
-]
-\node[box, fill=white] (text) {Meitei Mayek text};
-\node[box, below=of text] (fe) {\textbf{Normalizer and syllable parser}\\
-  onset, nucleus, off-glide, coda;\\ tokens for spaces and punctuation};
-\node[box, below=of fe] (enc) {\textbf{Conformer encoder}\\ 6 layers; speaker and style};
-\node[box, below=of enc] (phr) {\textbf{Phrasing and durations}\\
-  gap at each boundary: none, short or long;\\ MAS in training, predictors at inference};
-\node[box, below=of phr] (pros) {\textbf{Syllable prosody}\\
-  tone head (LEVEL, FALL);\\ flow matching over rhyme $\log F_0$ contours};
-\node[box, below=of pros] (dec) {\textbf{Flow-matching mel decoder}\\
-  ConvNeXt blocks with attention; guidance};
-\node[box, below=of dec] (voc) {\textbf{BigVGAN-v2 vocoder} (24\,kHz)};
-\node[box, fill=white, below=of voc] (wav) {speech};
-\node[side, right=3mm of enc] (bert) {MeiteiLon-BERT\\ pretrained, frozen};
-\node[side, right=3mm of pros] (lex) {tone lexicon\\ discovered (Sec.~\ref{sec:tone})};
-\foreach \a/\b in {text/fe, fe/enc, enc/phr, phr/pros, pros/dec, dec/voc, voc/wav}
-  \draw[arr] (\a) -- (\b);
-\draw[arr] (bert) -- (enc);
-\draw[arr] (lex) -- (pros);
-\draw[arr] (phr.west) -- ++(-2mm,0) |- (dec.west);
-\end{tikzpicture}
-\caption{MeiteiLon TTS at synthesis time. The encoder states and phrase embeddings reach the
-decoder directly (left arrow); the syllable prosody adds a frame-level pitch embedding. Dashed
-boxes are built before training and kept fixed.}
+\includegraphics[width=0.92\textwidth]{figs/architecture.pdf}
+\caption{MeiteiLon TTS. The main path runs from text through the syllable parser, the Conformer
+encoder and length regulator, and the flow-matching decoder to the vocoder. Syllable prosody
+(tone head and rhyme $\log F_0$ flow) adds a frame-level pitch embedding $e_{F_0}$ to the
+decoder. Dashed boxes are built before training and kept fixed; dotted arrows are used in
+training only.}
 \label{fig:arch}
-\end{figure}
+\end{figure*}
 
 Fig.~\ref{fig:arch} gives an overview. The model has 42.9 million trainable parameters,
 plus 3.4 million in the frozen text BERT.
