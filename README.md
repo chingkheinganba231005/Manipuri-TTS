@@ -1,22 +1,36 @@
 # MeiteiLon TTS
 
-**A tone-aware text-to-speech system for Manipuri (Meiteilon) in Meitei Mayek.**
+**The first Manipuri text-to-speech system that models lexical tone, and the most intelligible
+Manipuri synthesizer we tested.** It reads Meitei Mayek directly.
 
 [Paper (PDF)](paper/main.pdf) ·
 [Live demo](https://huggingface.co/spaces/Chingkheinganba/meiteilon-tts) ·
 [DOI 10.5281/zenodo.25304520](https://doi.org/10.5281/zenodo.25304520) ·
 [Train in Colab](https://colab.research.google.com/github/chingkheinganba231005/Manipuri-TTS/blob/main/notebooks/MeiteiLon_TTS_Colab.ipynb)
 
-Manipuri has two lexical tones, level and falling. Meitei Mayek has a sign for the falling tone, but
-writers almost never use it, so a synthesizer that reads ordinary text has to supply the tone itself.
-MeiteiLon TTS reads Meitei Mayek through a syllable parser, predicts each syllable's tone and pitch,
-and learns where speakers pause between words. To our knowledge it is the first Manipuri synthesizer
-that models lexical tone.
+### Most intelligible
+
+A Manipuri speech recognizer makes **4.5 % character errors** on MeiteiLon TTS. That is **less than
+half** the 9.6 % of the best alternative, and as few as on the real recordings (4.9 %). It has the
+lowest character and word error rates of every Manipuri synthesizer we could run.
+
+### First to model tone
+
+Manipuri tells words apart by tone: ꯃꯤ means "man" with a falling tone and "spider" with a level
+one. Meitei Mayek has a sign for the falling tone, but writers almost never use it, so a synthesizer
+has to know each word's tone itself. To our knowledge MeiteiLon TTS is **the first Manipuri
+synthesizer that models lexical tone**. It predicts the tone and pitch of every syllable, using tone
+classes it discovered in 42 hours of speech. Its melody follows the real speaker's far more closely
+than any other system's (pitch correlation **0.674**, against at most 0.447).
 
 ![MeiteiLon TTS architecture](docs/architecture.png)
 
 ## Highlights
 
+* **Most intelligible.** Lowest character and word error rates (4.5 % and 22.8 %) of all Manipuri
+  synthesizers we tested, on par with the recordings themselves.
+* **First with tone.** Explicit syllable-level tone and pitch-contour prediction, a first for
+  Manipuri speech synthesis as far as we know.
 * **Script-native.** A syllable parser for Meitei Mayek (onsets, vowels, Lonsum codas, Apun Iyek
   clusters, Lum Iyek). No romanization, no detour through the Bengali script.
 * **Tone discovered from speech.** Tone classes were found in 42 hours of recordings without any tone
@@ -47,7 +61,8 @@ test split ([benchmark](benchmark/)):
 | **MeiteiLon TTS** (polished) | **0.045** | **0.228** | 3.36 | 3.27 | **0.674** | **249** |
 
 * **Intelligibility:** the lowest character and word error rates of all systems, measured by a
-  Manipuri speech recognizer.
+  Manipuri speech recognizer. Its character error rate is less than half that of the next best
+  system and as low as the real recordings'.
 * **Melody:** its pitch contours follow the real speaker's far more closely than any other system's
   (correlation 0.674, against at most 0.447). With the recordings' timing, 79.5 % of synthesized
   syllables fall into the same tone class as the recording's.

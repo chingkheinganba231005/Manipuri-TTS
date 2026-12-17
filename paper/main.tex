@@ -44,8 +44,9 @@ level and falling. Its native script, Meitei Mayek, has a sign for the falling t
 writers almost never use it, so a synthesizer that reads ordinary text has to supply the tone
 itself. Earlier Manipuri synthesizers read the Bengali script or mapped Meitei Mayek onto an
 English phone set, and none of them, nor the recent multilingual models, treats tone as a
-target of its own. We present MeiteiLon TTS, which reads Meitei Mayek through a syllable parser
-and models lexical tone and phrasing explicitly. Tone classes are discovered from 42 hours of
+target of its own. We present MeiteiLon TTS, to our knowledge the first Manipuri synthesizer that models lexical
+tone, and the most intelligible one we could test. It reads Meitei Mayek through a syllable
+parser and models tone and phrasing explicitly. Tone classes are discovered from 42 hours of
 speech without tone annotation: syllable pitch contours are pooled by word, shrunk by their
 reliability and clustered, and a clustering is accepted only if it reproduces across
 independent halves of the corpus (Cohen's \kappav{}~$=0.55$, against $0.00$ for shuffled
@@ -54,10 +55,11 @@ are released as a 4,900-word tone lexicon that supervises a tone head. Pauses be
 are learned as gap classes without labels, and a flow-matching decoder generates the
 spectrogram. On 40 held-out sentences of the Rasa corpus, MeiteiLon TTS has the lowest
 character and word error rates of all Manipuri synthesizers we could run (4.5\% and 22.8\%,
-against 9.6\% and 25.4\% for the strongest alternative) and follows the speakers' melody far
+against 9.6\% and 25.4\% for the strongest alternative): less than half the character errors
+of any other system, and as few as the recordings themselves (4.9\%). It also follows the speakers' melody far
 more closely (pitch correlation 0.674, against at most 0.447). On predicted naturalness it is
 second, behind a zero-shot model that hears a recording of the target speaker before every
-sentence. To our knowledge, it is the first Manipuri synthesizer that models lexical tone.
+sentence.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -97,8 +99,9 @@ characteristics were not well preserved \cite{irengbam2025meitei}. Large multili
 such as Indic Parler-TTS \cite{indicparler2024,sankar2025rasmalai} and OmniVoice
 \cite{zhu2026omnivoice} read Meitei Mayek but learn tone, if at all, only implicitly.
 
-This paper describes MeiteiLon TTS, a synthesizer built around the structure of the script
-and of the language. Its contributions are:
+This paper describes MeiteiLon TTS, which is, as far as we know, the first Manipuri
+synthesizer that models lexical tone. It is built around the structure of the script and of
+the language. Its contributions are:
 \begin{enumerate}
 \item a script-native frontend that parses Meitei Mayek into syllables (onset, nucleus,
 off-glide, coda) without romanization, a pronunciation lexicon or a detour through the
@@ -112,11 +115,12 @@ unsupervised phrasing at word boundaries, and an alignment guided by pauses and 
 \item a benchmark of every Manipuri synthesizer we could run, scored by one protocol for
 intelligibility, naturalness, audio quality and pitch.
 \end{enumerate}
-On that benchmark MeiteiLon TTS is the most intelligible Manipuri synthesizer and the
-closest to the speakers' melody by a wide margin; a zero-shot model with a reference recording
-remains ahead on predicted naturalness. As far as we know, MeiteiLon TTS is the first
-Manipuri synthesizer that models lexical tone, and on these objective measures it is the state
-of the art for the language. The code, the tone lexicon and the models are public
+On that benchmark MeiteiLon TTS is the most intelligible Manipuri synthesizer: a speech
+recognizer makes 4.5\% character errors on it, less than half the 9.6\% of the strongest
+alternative and as few as on the recordings themselves (4.9\%). It is also the closest to the
+speakers' melody by a wide margin (pitch correlation 0.674, against at most 0.447), while a
+zero-shot model with a reference recording remains ahead on predicted naturalness. On these
+objective measures MeiteiLon TTS is the state of the art for the language. The code, the tone lexicon and the models are public
 \cite{meiteilon2026code}.
 
 \section{Related Work}
