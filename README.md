@@ -112,7 +112,7 @@ references. [docs/REVIEW_v2.md](docs/REVIEW_v2.md) has what changed from the v2 
 * **Tested:**
   * Every stage runs end to end on a small synthetic corpus with the Rasa layout
     (`tests/fake_rasa.py`).
-  * 180 tests pass in about a minute on a CPU. The JavaScript ones need Node, and the browser
+  * 181 tests pass in about a minute on a CPU. The JavaScript ones need Node, and the browser
     engine's an exported model (`WEB_MODEL_DIR`) and onnxruntime-node (`ORT_NODE_DIR`).
 * **Next:**
   * Running the listening test: publish it with

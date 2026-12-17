@@ -28,7 +28,7 @@ function doPost(e) {
     if (!d.session || !Array.isArray(d.trials)) throw new Error('not a listening test answer');
     const sh = sheet_();
     const s = d.screening || {};
-    const att = d.attention ? d.attention.nat + '/' + d.attention.pron : '';
+    const att = d.attention ? 'nat ' + d.attention.nat + ', pron ' + d.attention.pron : '';  // text, so Sheets does not read it as a date
     sh.appendRow([new Date(), safe_(d.session), Number(d.group), safe_(s.l1), safe_(s.reads_mm), safe_(s.device),
                   d.trials.length, safe_(att), safe_(d.comment), raw]);
     return reply_({ ok: true });

@@ -14,7 +14,7 @@ together cover every (sentence, system) pair once. Each listener also hears two 
 scored) and one attention clip, a recording played backwards, which an attentive listener rates low.
 The key (clip -> system) is written next to the page, outside the folder that is published.
 
-Score the answers, from the Google Sheet (File > Download > CSV) and/or downloaded answer files:
+Score the answers, from the Google Sheet (File > Download > .csv or .xlsx) and/or downloaded answer files:
 
     python scripts/listening_test.py score --key listening_test/key.json --responses answers.csv \
         --out listening_test/results.json
@@ -246,6 +246,17 @@ def read_responses(paths: list[Path]) -> list[dict]:
     submission or a list). Duplicates of a session keep the copy with the most ratings."""
     subs = []
     for p in paths:
+        if p.suffix.lower() == ".xlsx":  # a download of the sheet as Excel
+            import openpyxl
+            ws = openpyxl.load_workbook(p, read_only=True)["answers"]
+            rows = ws.iter_rows(values_only=True)
+            head = list(next(rows))
+            if "json" in head:
+                for r in rows:
+                    cell = r[head.index("json")]
+                    if cell:
+                        subs.append(json.loads(cell))
+            continue
         text = p.read_text(encoding="utf-8-sig")
         if p.suffix.lower() == ".csv":
             for row in csv.DictReader(io.StringIO(text)):
@@ -374,7 +385,7 @@ def main() -> None:
     b.add_argument("--salt", default=None)
     s = sub.add_parser("score")
     s.add_argument("--key", default=str(ROOT / "listening_test" / "key.json"))
-    s.add_argument("--responses", nargs="+", required=True, help="CSV exports of the sheet and/or answer .json files")
+    s.add_argument("--responses", nargs="+", required=True, help="CSV or Excel exports of the sheet and/or answer .json files")
     s.add_argument("--include_l2", action="store_true", help="also keep fluent second-language speakers")
     s.add_argument("--out", default=None, help="write the results here (JSON)")
     args = ap.parse_args()

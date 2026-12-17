@@ -114,3 +114,18 @@ def test_score_keeps_only_valid_listeners_and_compares_systems(tmp_path):
 def test_holm_is_monotone():
     adj = lt.holm({"a": 0.01, "b": 0.04, "c": 0.03})
     assert adj == pytest.approx({"a": 0.03, "c": 0.06, "b": 0.06})
+
+
+def test_read_responses_from_excel(tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    key = _key()
+    wb = openpyxl.Workbook()
+    wb.active.title = "Sheet1"
+    ws = wb.create_sheet("answers")
+    ws.append(["received", "session", "json"])
+    for i in range(3):
+        s = _submission(key, f"x{i}", i)
+        ws.append(["2027-01-01", s["session"], json.dumps(s)])
+    wb.save(tmp_path / "answers.xlsx")
+    subs = lt.read_responses([tmp_path / "answers.xlsx"])
+    assert sorted(s["session"] for s in subs) == ["x0", "x1", "x2"]
