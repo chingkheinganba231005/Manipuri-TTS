@@ -1107,6 +1107,25 @@ Inference on a CPU (2 threads of a 2.1 GHz Xeon, the full-size model): about
 16 and 0.6 s at 8; the BigVGAN vocoder adds 2.0 s. A typical sentence of 4 s
 therefore takes about 15 s at 32 steps and 11 to 13 s at 16.
 
+In the browser (`meiteilon/web_export.py`, `web/`): the model is exported as four ONNX graphs (text,
+prosody, one decoder step with guidance, BigVGAN), about 307 MB in 16-bit floats, with the random noise
+as an input. Before an upload, the export is checked against PyTorch from the same noise. Durations,
+pauses and tones are identical, mels are within 0.003, and the waveform is 29 to 42 dB above the
+difference. Two things had to change for ONNX Runtime:
+* PyTorch's `randn_like` on the transposed prior draws its noise in the prior's memory layout, so the
+  reference draws from that layout too.
+* BigVGAN's anti-aliased upsampling is a grouped transposed convolution. ONNX Runtime runs it slowly
+  (61 % of the vocoder's time), so it is rewritten as the same filter split into polyphase branches:
+  a depthwise convolution and an interleave. This is equal within 1.2e-6 and 2.9 times faster on 4
+  threads (11.3 s to 3.9 s for 3 s of audio).
+
+With ONNX Runtime Web on WebAssembly (headless Chromium, this machine's 4 cores, the full-size model,
+3 s of audio), one decoder step takes 0.64 s and the vocoder 10 s on 4 threads. On 1 thread they take
+0.88 s and 23 s. The page therefore uses 16 decoder steps on WebAssembly, against 32 on WebGPU. On
+WebGPU the output matches WebAssembly within 0.0002 (software WebGPU; the speed on a real graphics
+card is still to be measured). Inside the Space's frame the browser gives a page only one thread:
+cross-origin isolation would need the parent page's headers too.
+
 ## 9. Known limits and open questions
 
 * **Pseudo-tones are a hypothesis.** The checks in section 5 decide whether

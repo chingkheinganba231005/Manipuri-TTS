@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="description" content="Write in Meitei Mayek and listen to natural Manipuri speech in two voices.">
+<title>MeiteiLon · Text to Speech</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="mayek.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="ui.css">
+<script type="module" src="ui.js"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M10.6 11H12v6m-1.5 0h3"/><circle cx="12" cy="7.3" r="1.2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="share" viewBox="0 0 24 24"><path d="M8 8H5.6A1.6 1.6 0 0 0 4 9.6v10.3a1.6 1.6 0 0 0 1.6 1.6h12.8a1.6 1.6 0 0 0 1.6-1.6V9.6A1.6 1.6 0 0 0 18.4 8H16M12 14V1.8m-4 4 4-4 4 4"/></symbol>
+<symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M3 8h18M3 16h18"/></symbol>
+<symbol id="key" viewBox="0 0 24 24"><rect x="1" y="4.5" width="22" height="15" rx="3"/><path d="M5 9h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M5 12.2h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M8 15.5h8"/></symbol>
+<symbol id="voice" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 20c0-7.9 14-7.9 14 0 0 .6-.4 1-1 1H3q-1 0-1-1m15-14q3 3.5 0 7m3-10q5 6.5 0 13"/></symbol>
+<symbol id="wave" viewBox="0 0 24 24"><path d="M2 10v4m4-8v12m4-16v20m4-15v10m4-13v16m4-10v4" stroke-width="2"/></symbol>
+<symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" stroke-width="2.4"/></symbol>
+<symbol id="save" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M5 4q0-2.6 2.4-1.3l13.1 7.8q2.4 1.5 0 3L7.4 21.3Q5 22.6 5 20z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="5" stroke-linecap="round"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" stroke-width="2.5"/></symbol>
+</svg>
+<main>
+<header>
+ <img src="icon.svg" alt="" width="36" height="36"><strong>MeiteiLon</strong>
+ <button id="about" title="About MeiteiLon" aria-label="About MeiteiLon"><svg><use href="#info"/></svg></button>
+ <button id="shareBtn" title="Share app" aria-label="Share app"><svg><use href="#share"/></svg></button>
+</header>
+<h1>Text to Speech</h1>
+<section class="panel editor">
+ <div class="topline"><label for="entry"><svg><use href="#globe"/></svg>Meitei Mayek</label><button id="clear">Clear</button></div>
+ <textarea rows="2" lang="mni-Mtei" id="entry" spellcheck="false" autocorrect="off" autocomplete="off" maxlength="120" placeholder="Type or paste Meitei Mayek text…" aria-describedby="count">ꯃꯅꯤꯄꯨꯔ ꯑꯁꯤ ꯑꯐꯕ ꯂꯩꯕꯥꯛ ꯑꯃꯅꯤ꯫</textarea>
+ <div class="editbar">
+  <button id="examples">Examples <svg><use href="#chev"/></svg></button>
+  <button id="keys" title="Meitei Mayek keyboard" aria-label="Meitei Mayek keyboard" aria-expanded="false" aria-controls="keypad"><svg><use href="#key"/></svg></button>
+  <span id="count"></span>
+ </div>
+ <div id="keypad" hidden></div>
+</section>
+<section class="panel settings" aria-label="Voice settings">
+ <div class="row">
+  <svg><use href="#voice"/></svg><span id="voiceLabel">Voice</span>
+  <div class="choices" role="group" aria-labelledby="voiceLabel">
+    <label><input type="radio" name="voice" value="F" checked><span>Female</span></label>
+    <label><input type="radio" name="voice" value="M"><span>Male</span></label>
+  </div>
+ </div>
+ <label class="row"><svg><use href="#wave"/></svg><span>Style</span>
+ <select id="style" aria-label="Speaking style"><option value="NEWS">Neutral</option><option value="CONV">Conversation</option><option value="BOOK">Narration</option><option value="HAPPY">Happy</option><option value="SAD">Sad</option><option value="SURPRISE">Surprised</option></select>
+ <svg class="picker" viewBox="0 0 18 22"><path d="m5 8 4-4 4 4m-8 6 4 4 4-4"/></svg></label>
+</section>
+<section class="playback" aria-label="Audio">
+ <div id="track" hidden>
+  <div class="scrub"><canvas id="bars" aria-hidden="true"></canvas><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek audio"></div>
+  <div class="times"><span id="time">0:00</span><span id="duration"></span></div>
+ </div>
+ <div role="status" id="status" aria-live="polite"></div>
+ <div class="actions">
+  <label class="rate" title="Playback speed"><span id="rateLabel">1×</span><select aria-label="Playback speed" id="rate"><option value=".75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+  <button id="main" disabled><svg><use href="#play"/></svg><span>Play</span></button>
+  <button id="download" aria-label="Save original WAV" title="Save original WAV" disabled><svg><use href="#save"/></svg></button>
+ </div>
+</section>
+<audio id="audio" preload="auto" playsinline></audio>
+</main>
+<dialog id="sheet" aria-labelledby="sheetTitle">
+ <div class="sheetHeader"><h2 id="sheetTitle">Examples</h2><button id="close">Done</button></div>
+ <div id="options"></div>
+ <div id="details" hidden>
+  <p>MeiteiLon reads Manipuri written in Meitei Mayek. Choose a sentence or tap the keyboard to write your own. Tap the waveform to seek.</p>
+  <p>Speech is created on this device: your text never leaves it. The first time, the voice is downloaded once (about <span id="modelSize">300 MB</span>) and kept by your browser for next time. Examples are pre-generated by the same model.</p>
+  <p id="deviceNote">With a GPU (WebGPU), a sentence takes a few seconds. Without one, it runs on the CPU: slower, and with 16 instead of 32 refinement steps.</p>
+  <p>Playback speed only affects listening. Downloads keep the original 24 kHz audio.</p>
+  <p class="credits">Synthetic voices trained on <a href="https://huggingface.co/datasets/ai4bharat/Rasa" target="_blank" rel="noopener">AI4Bharat Rasa</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). Audio rendered with NVIDIA BigVGAN v2 (MIT). Runs on ONNX Runtime Web. <a href="https://github.com/chingkheinganba231005/Manipuri-TTS" target="_blank" rel="noopener">View project</a></p>
+ </div>
+</dialog>
+<div id="toast" hidden role="status"></div>
+</body>
+</html>

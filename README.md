@@ -12,7 +12,8 @@ out.
 ![MeiteiLon TTS: architecture and training pipeline](docs/architecture.png)
 
 **Contents:** [What is inside](#what-is-inside) · [Status](#status) · [Results so far](#results-so-far) ·
-[How it is validated](#how-it-is-validated) · [Quick start](#quick-start) · [Tools](#tools) ·
+[The demo](#the-demo-in-the-browser) · [How it is validated](#how-it-is-validated) ·
+[Quick start](#quick-start) · [Tools](#tools) ·
 [What was found along the way](#what-was-found-along-the-way) · [Layout](#layout) ·
 [Native-speaker review](#needs-native-speaker-review) · [Roadmap](#roadmap) ·
 [Credits](#data-licences-and-credits)
@@ -91,9 +92,9 @@ references. [docs/REVIEW_v2.md](docs/REVIEW_v2.md) has what changed from the v2 
   * It has the lowest character and word error rates and the closest melody of every Manipuri TTS
     system tested. The speech recognizer even makes fewer errors on it than on the real recordings
     (CER 0.045 against 0.049). On naturalness it is second, behind OmniVoice.
-  * A demo runs on a [Hugging Face Space](https://huggingface.co/spaces/Chingkheinganba/meiteilon).
-    [`notebooks/MeiteiLon_Space_Colab.ipynb`](notebooks/MeiteiLon_Space_Colab.ipynb) puts the
-    polished model on a Space on free CPU hardware, in one "Run all".
+  * **The demo runs in the visitor's browser**, on a free static
+    [Hugging Face Space](https://huggingface.co/spaces/Chingkheinganba/meiteilon-tts): no server, no
+    queue, no usage limit, and the text never leaves the device. See [The demo](#the-demo-in-the-browser).
 * **Shipped** in [`assets/`](assets):
   * The tone lexicon, from an aligner trained on the full corpus and tone discovery.
   * MeiteiLon-BERT.
@@ -107,13 +108,15 @@ references. [docs/REVIEW_v2.md](docs/REVIEW_v2.md) has what changed from the v2 
 * **Tested:**
   * Every stage runs end to end on a small synthetic corpus with the Rasa layout
     (`tests/fake_rasa.py`).
-  * 165 tests pass in under three minutes on a CPU.
-* **Next, for naturalness:**
+  * 174 tests pass in about a minute on a CPU. The JavaScript ones need Node, and the browser
+    engine's an exported model (`WEB_MODEL_DIR`) and onnxruntime-node (`ORT_NODE_DIR`).
+* **Next:**
   * The listening test with native speakers, on the polished model.
   * The vocoder fine-tune on the model's own output. It ran out of memory on the 24 GB L4 of the
     polish run; the preparation now sizes the batch and the audio segments to the GPU. It is the
     last step of [`notebooks/MeiteiLon_Polish_Colab.ipynb`](notebooks/MeiteiLon_Polish_Colab.ipynb),
     which skips everything already done.
+  * A faster browser demo on the processor: the vocoder takes half of the time.
 
 ## Results so far
 
@@ -283,6 +286,42 @@ validation sentences:
 For comparison, the recordings themselves score CER 0.044 and WER 0.194 (60 test sentences). The
 full model reached CER 0.069 by step 30,000.
 
+## The demo, in the browser
+
+Hugging Face asks for a PRO subscription to run a Python (Gradio) Space on its free CPU, but static
+Spaces are free for everyone. So the model runs in each visitor's browser instead, with
+[ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/).
+[`notebooks/MeiteiLon_Web_Colab.ipynb`](notebooks/MeiteiLon_Web_Colab.ipynb) publishes a model in one
+"Run all", on a CPU runtime.
+
+* **The export** (`meiteilon/web_export.py`): four ONNX graphs, about 307 MB in 16-bit floats.
+  * Text: the encoder, MeiteiLon-BERT, pauses, phrases and durations (28 MB).
+  * Prosody: the syllable pitch flow and the tones (13 MB).
+  * Flow: one step of the mel decoder, guidance included (38 MB). The page runs it 32 times (16 on WebAssembly).
+  * Vocoder: BigVGAN (228 MB). Its upsampling filters are rewritten as polyphase convolutions, the
+    same filter in a form that ONNX Runtime runs 2.9 times faster.
+  * The random noise is an input, so the browser and PyTorch can be compared from the same noise.
+* **Checked against PyTorch** before anything is uploaded, from the same noise: durations, pauses and
+  tones identical and mels within 0.003. The waveform is 29 to 42 dB above the difference: the
+  vocoder enlarges tiny mel differences, and the build stops below 15 dB. The tests run the
+  JavaScript engine in Node on the same graphs and compare it with Python (within 0.001).
+* **The text frontend in JavaScript** (`web/frontend.js`): normalizer, numbers, sentence splitting,
+  syllable parser and tokenizer, ported from Python. It gives the same tokens on 35,000 texts (30,000
+  corpus lines and 5,000 random strings). The random strings found one crash in the Python parser
+  (a lum after a dead consonant), now fixed.
+* **On the device:** WebGPU where the browser has it, else WebAssembly (the processor).
+  * WebGPU gives the same output as WebAssembly, within 0.0002. Its speed is still to be measured
+    on a real graphics card.
+  * On WebAssembly the decoder takes 16 steps instead of 32 (UTMOS −0.05 ± 0.04).
+  * Measured in headless Chromium on this project's 4-core CPU, full-size model, 3 s of audio: one
+    decoder step takes 0.64 s and the vocoder 10 s on 4 threads, so a 3-second sentence takes about
+    20 s. On one thread it takes about 37 s (0.88 s a step, vocoder 23 s).
+  * Inside the Space's frame the browser allows only one thread, so the page offers a link that
+    opens it in its own tab.
+* **The first visit** downloads the voice once and checks each file's SHA-256. The browser keeps it,
+  so later visits start at once. The example sentences play clips recorded with the
+  PyTorch model.
+
 ## How it is validated
 
 | what | how | tool |
@@ -391,7 +430,8 @@ wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", breaks={0: "
 | `scripts/run_bigvgan_finetune.py` | runs a prepared BigVGAN fine-tuning for a fixed number of steps, keeping only the newest checkpoints; resumable |
 | `scripts/prune_checkpoints.py` | keeps only the newest BigVGAN checkpoints while it trains |
 | `scripts/export_model.py` | writes a small inference checkpoint |
-| `scripts/build_space.py` | builds the demo Space with a model (sealed with a new key, examples recorded again) and publishes it on free CPU hardware |
+| `python -m meiteilon.web_export` | exports a model to ONNX for the browser and checks it against PyTorch from the same noise (`--check`) |
+| `scripts/build_web_space.py` | builds the in-browser demo: export, check, example clips, then uploads the model files and the page (a free static Space). `--dry_run` builds a folder to serve locally |
 | `scripts/mos_kit.py` | blind listening test (MOS) as one HTML page, and its scoring |
 | `scripts/silent_vowels.py` | is the written inherent vowel spoken? Its length in the recordings and in the model's prediction, by consonant letter and by what comes before it |
 
@@ -478,8 +518,9 @@ assets/         tone lexicon (+ review sheet, report, classifier), MeiteiLon-BER
 benchmark/      the 40 test sentences, runners for the other systems, how to reproduce
 configs/        final (the one run), B_parser (baseline), A/B_nophrase/C/D ablations, E_full, aligner_cpu, debug_tiny
 docs/           architecture, measurements and references; review of the v2 prototype; pipeline figure
-scripts/        script conversion, text audit, vocoder fine-tuning, export, listening test, vowel check
-notebooks/      Colab notebooks: training, polishing a trained model, and the demo Space
+scripts/        script conversion, text audit, vocoder fine-tuning, export, demo build, listening test, vowel check
+web/            the in-browser demo: page, JavaScript text frontend, ONNX engine, worker
+notebooks/      Colab notebooks: training, polishing a trained model, and publishing the demo
 tests/          unit tests and an end-to-end pipeline test on synthetic data
 ```
 
