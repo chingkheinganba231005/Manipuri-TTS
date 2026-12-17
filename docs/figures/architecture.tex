@@ -60,16 +60,16 @@
   {\textbf{Phrasing \& duration}\\{\footnotesize gap: none / short / long}};
 \node (mas) [blk, fill=white, text width=30mm] at (127mm,-24mm)
   {\textbf{MAS}\\{\footnotesize pause \& voicing costs}};
-\node (mel) [lab] at (167mm,-24mm) {target mel $y$};
+\node (mel) [lab] at (167mm,-24mm) {target mel $x_1$};
 \node (spk) [lab] at (48mm,-17mm) {speaker, style};
 \node (noise) [lab] at (155mm,-14mm) {$x_0\sim\mathcal{N}(0,I)$};
 
 % ---- arrows ----------------------------------------------------------------
 \draw[arr] (txt) -- (par);
-\draw[arr] (par) -- node[sym, above] {$t$} (enc);
+\draw[arr] (par) -- node[sym, above] {$u$} (enc);
 \draw[arr] (enc) -- node[sym, above, pos=0.35] {$h,\mu$} (lr);
 \draw[arr] (lr) -- node[sym, above, pos=0.22] {$\tilde h,\tilde\mu$} (decb);
-\draw[arr] (decb) -- node[sym, above] {$\hat y$} (voc);
+\draw[arr] (decb) -- node[sym, above] {$\hat x_1$} (voc);
 \draw[arr] (bert) -- (enc);
 \draw[arr] (spk.north) |- ([yshift=-4mm]enc.west);
 \draw[arr] (lex) -- (pros);

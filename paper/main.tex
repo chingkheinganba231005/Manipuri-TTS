@@ -230,13 +230,15 @@ plus 3.4 million in the frozen text BERT.
 
 \subsection{Encoder and alignment}
 
-The token features are embedded, summed with speaker and style embeddings, and passed through
-a six-layer Conformer \cite{gulati2020conformer} ($d=256$, four heads with rotary position
-embeddings \cite{su2024roformer}, convolution kernel 15). A linear layer gives a per-token
-mean $\mu$ in mel space. During training MAS \cite{kim2020glowtts} finds the most likely
-monotonic alignment of mel frames to tokens under a unit-variance Gaussian centered on $\mu$,
-and a duration predictor learns the aligned log durations without passing gradients back into
-the encoder. No external aligner or lexicon is used.
+The token features of the sequence $u$ are embedded, summed with speaker and style embeddings,
+and passed through a six-layer Conformer \cite{gulati2020conformer} ($d=256$, four heads with
+rotary position embeddings \cite{su2024roformer}, convolution kernel 15), which gives the
+encoder states $h$. A linear layer gives a per-token mean $\mu$ in mel space. During training
+MAS \cite{kim2020glowtts} finds the most likely monotonic alignment of mel frames to tokens
+under a unit-variance Gaussian centered on $\mu$. The aligned token lengths $d^\ast$ are the
+targets of a duration predictor, which at synthesis gives the lengths $d$; it does not pass
+gradients back into the encoder. A length regulator repeats $h$ and $\mu$ to frame rate,
+giving $\tilde h$ and $\tilde\mu$. No external aligner or lexicon is used.
 
 Left alone, MAS settled into two stable but wrong states on Manipuri. First, the vowels next
 to a pause absorbed the silence, so space tokens never learned to hold pauses. Second, onset
@@ -310,8 +312,8 @@ initialized at zero.
 The mel decoder is trained by optimal-transport conditional flow matching
 \cite{lipman2023flow,tong2024otcfm,mehta2024matcha}. Given noise $x_0$, the target mel $x_1$
 and $x_t=(1-t)x_0+t x_1$, a network $v_\theta$ is trained to predict $x_1-x_0$ from $x_t$, $t$
-and the conditioning $c$ (the aligned $\mu$, the aligned encoder states and the pitch
-embedding). The network is ten ConvNeXt blocks \cite{liu2022convnext} ($d=384$) with
+and the conditioning $c$ ($\tilde\mu$, $\tilde h$ and the pitch embedding $e_{F_0}$). The
+decoder output $\hat x_1$ is the mel passed to the vocoder. The network is ten ConvNeXt blocks \cite{liu2022convnext} ($d=384$) with
 self-attention after every second block, and time, speaker and style enter every block through
 adaptive LayerNorm \cite{peebles2023dit}. In a fifth of the training utterances $c$ is set to
 zero, so the same network also learns an unconditional field, and synthesis follows
