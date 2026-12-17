@@ -147,3 +147,11 @@ def test_feature_arrays_are_aligned():
     # syllable indices increase monotonically
     s = ts.syl_idx[ts.syl_idx >= 0]
     assert (np.diff(s) >= 0).all()
+
+
+def test_lum_after_a_dead_consonant_marks_the_next_vowel():
+    # A lum written after a consonant with apun (or before ꯏ/ꯎ) is kept for the next vowel; this
+    # used to raise a TypeError when that vowel came with its own (misplaced) lum flag.
+    syls = syllabify_word("ꯀ꯭꯬ꯀ")
+    assert [s.tone_mark for s in syls] == [True]
+    assert syllabify_word("ꯀ꯬ꯏꯀ")[0].tone_mark

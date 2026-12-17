@@ -28,6 +28,7 @@ dependencies = [
 [project.optional-dependencies]
 world = ["pyworld>=0.3.4"]          # only for --f0_method harvest / dio
 asr = ["onnx-asr>=0.13", "onnxruntime>=1.17"]   # ASR intelligibility check (meiteilon.asr), DNSMOS (meiteilon.mos)
+web = ["onnx>=1.16", "onnxscript>=0.2", "onnxruntime>=1.17"]   # in-browser export (meiteilon.web_export)
 dev = ["pytest>=7.4", "pyflakes>=3.0"]
 
 [tool.setuptools.packages.find]

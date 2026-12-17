@@ -121,9 +121,9 @@ def word_to_phones(word: str) -> list[Phone]:
     n = len(chars)
     i = 0
 
-    def add_vowel(sym: str, start: int, end: int, **kw) -> None:
+    def add_vowel(sym: str, start: int, end: int, tone_mark: bool = False, **kw) -> None:
         nonlocal pending_lum
-        phones.append(Phone(sym, True, start, end, tone_mark=pending_lum or kw.pop("tone_mark", False), **kw))
+        phones.append(Phone(sym, True, start, end, tone_mark=pending_lum or tone_mark, **kw))
         pending_lum = False
 
     while i < n:
