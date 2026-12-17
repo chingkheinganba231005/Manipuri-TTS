@@ -92,6 +92,8 @@ references. [docs/REVIEW_v2.md](docs/REVIEW_v2.md) has what changed from the v2 
     system tested. The speech recognizer even makes fewer errors on it than on the real recordings
     (CER 0.045 against 0.049). On naturalness it is second, behind OmniVoice.
   * A demo runs on a [Hugging Face Space](https://huggingface.co/spaces/Chingkheinganba/meiteilon).
+    [`notebooks/MeiteiLon_Space_Colab.ipynb`](notebooks/MeiteiLon_Space_Colab.ipynb) puts the
+    polished model on a Space on free CPU hardware, in one "Run all".
 * **Shipped** in [`assets/`](assets):
   * The tone lexicon, from an aligner trained on the full corpus and tone discovery.
   * MeiteiLon-BERT.
@@ -389,6 +391,7 @@ wav, sr = tts("ꯑꯩꯈꯣꯏ ꯂꯥꯏꯔꯤꯛ ꯄꯥꯔꯤ꯫", breaks={0: "
 | `scripts/run_bigvgan_finetune.py` | runs a prepared BigVGAN fine-tuning for a fixed number of steps, keeping only the newest checkpoints; resumable |
 | `scripts/prune_checkpoints.py` | keeps only the newest BigVGAN checkpoints while it trains |
 | `scripts/export_model.py` | writes a small inference checkpoint |
+| `scripts/build_space.py` | builds the demo Space with a model (sealed with a new key, examples recorded again) and publishes it on free CPU hardware |
 | `scripts/mos_kit.py` | blind listening test (MOS) as one HTML page, and its scoring |
 | `scripts/silent_vowels.py` | is the written inherent vowel spoken? Its length in the recordings and in the model's prediction, by consonant letter and by what comes before it |
 
@@ -476,7 +479,7 @@ benchmark/      the 40 test sentences, runners for the other systems, how to rep
 configs/        final (the one run), B_parser (baseline), A/B_nophrase/C/D ablations, E_full, aligner_cpu, debug_tiny
 docs/           architecture, measurements and references; review of the v2 prototype; pipeline figure
 scripts/        script conversion, text audit, vocoder fine-tuning, export, listening test, vowel check
-notebooks/      Colab notebooks: training, and polishing a trained model
+notebooks/      Colab notebooks: training, polishing a trained model, and the demo Space
 tests/          unit tests and an end-to-end pipeline test on synthetic data
 ```
 
