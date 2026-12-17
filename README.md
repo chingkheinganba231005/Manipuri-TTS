@@ -84,8 +84,8 @@ references. [docs/REVIEW_v2.md](docs/REVIEW_v2.md) has what changed from the v2 
 
 ## Status
 
-* **The paper:** [MeiteiLon TTS: Script-Native Speech Synthesis for Manipuri with Discovered
-  Lexical Tone](paper/main.pdf) (LaTeX source in [`paper/`](paper/), built with XeLaTeX).
+* **The paper:** [MeiteiLon TTS: A Tone-Aware Text-to-Speech System for Manipuri in
+  Meitei Mayek](paper/main.pdf) (LaTeX source in [`paper/`](paper/), built with XeLaTeX).
 * **The full model is trained, polished, calibrated and benchmarked.**
   * `configs/final.yaml`: 42.9 M trainable parameters plus the frozen 3.4 M-parameter BERT.
   * 150,000 steps on one A100 (bf16), then `calibrate --tune` and the benchmark (below).

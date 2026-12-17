@@ -20,7 +20,7 @@
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,calc}
 \usepackage[hidelinks]{hyperref}
-\hypersetup{pdftitle={MeiteiLon TTS: Script-Native Speech Synthesis for Manipuri with Discovered Lexical Tone}, pdfauthor={Chingkheinganba Raj Kumar}}
+\hypersetup{pdftitle={MeiteiLon TTS: A Tone-Aware Text-to-Speech System for Manipuri in Meitei Mayek}, pdfauthor={Chingkheinganba Raj Kumar}}
 \usepackage{orcidlink}
 \usepackage{cite}
 
@@ -28,7 +28,7 @@
 
 \begin{document}
 
-\title{MeiteiLon TTS: Script-Native Speech Synthesis\\for Manipuri with Discovered Lexical Tone}
+\title{MeiteiLon TTS: A Tone-Aware Text-to-Speech\\System for Manipuri in Meitei Mayek}
 
 \author{\IEEEauthorblockN{Chingkheinganba Raj Kumar\,\orcidlink{0009-0002-2620-0281}}
 \IEEEauthorblockA{BEng (Artificial Intelligence and Data Science)\\
@@ -81,7 +81,7 @@ usually called level and falling \cite{chelliah1997grammar,devi2021manito,devi20
 the falling tone starts higher and falls, while the level tone is lower and declines gently. Words
 such as \mm{ꯃꯤ} (``man'' with the falling tone, ``spider'' with the level tone) are
 distinguished by tone alone. Meitei Mayek has a falling-tone sign, Lum Iyek (\mm{꯬}), but in
-practice it is not written. In all transcripts of the Manipuri part of the Rasa corpus
+practice it is hardly ever written. In all transcripts of the Manipuri part of the Rasa corpus
 \cite{varadhan2024rasa,rasa2024hf} it occurs 17 times, every time as an abbreviation dot. A
 synthesizer that reads normal Manipuri text must therefore know the tone of each word, much as
 Japanese TTS must know the unwritten pitch accent of each word \cite{tachibana2020accent,
@@ -114,7 +114,7 @@ intelligibility, naturalness, audio quality and pitch.
 \end{enumerate}
 On that benchmark MeiteiLon TTS is the most intelligible Manipuri synthesizer and the
 closest to the speakers' melody by a wide margin; a zero-shot model with a reference recording
-remains ahead on predicted naturalness. To our knowledge, MeiteiLon TTS is the first
+remains ahead on predicted naturalness. As far as we know, MeiteiLon TTS is the first
 Manipuri synthesizer that models lexical tone, and on these objective measures it is the state
 of the art for the language. The code, the tone lexicon and the models are public
 \cite{meiteilon2026code}.
@@ -134,7 +134,7 @@ script. Irengbam et al. built the first
 system for Meitei Mayek \cite{irengbam2025meitei}: Tacotron~2 \cite{shen2018tacotron2} with a
 HiFi-GAN vocoder \cite{kong2020hifigan}, trained on 818 utterances (40 minutes) of one
 speaker, with the script mapped to an adapted ARPAbet. It reached a MOS of 3.43 with no
-comparison system. The paper notes that tone matters in Manipuri and that the falling tone has
+comparison system. The authors point out that Manipuri is tonal and that the falling tone has
 a written sign, but the system has no tone input, and the authors attribute the loss of tonal
 characteristics to the lack of explicit prosody modeling.
 
@@ -184,14 +184,14 @@ chen2024f5tts,du2024cosyvoice}. Script-aware flow matching was recently applied 
 
 Meitei Mayek is an abugida. A consonant letter carries the inherent vowel /ə/; a vowel sign
 replaces it; eight Lonsum letters write syllable-final consonants; and Apun Iyek (\mm{꯭})
-removes the vowel to join consonants into a cluster. The frontend reads this structure
-instead of treating text as a stream of characters.
+removes the vowel to join consonants into a cluster. The frontend parses text according to
+this structure.
 
 The normalizer applies NFC, removes invisible characters, maps the Meetei Mayek Extensions
 block to core letters, reads Meitei and ASCII digits as Manipuri number words, and maps
 punctuation to four break types (major, question, exclamation, minor), with Cheikhei
-(\mm{꯫}) as the full stop. Characters outside the script are dropped and counted, never
-guessed. The syllable parser then assigns each letter a role. A bare consonant is an onset
+(\mm{꯫}) as the full stop. Characters outside the script are dropped, and the number dropped
+is reported. The syllable parser then assigns each letter a role. A bare consonant is an onset
 with the inherent vowel; the Atiya letter \mm{ꯑ} is an empty onset; \mm{ꯢ}, and \mm{ꯏ} or
 \mm{ꯎ} after a vowel, are off-glides; the other Lonsum letters and \mm{ꯪ} are codas. Of the
 consonants between two vowels, the last begins the next syllable, together with the one
@@ -260,7 +260,7 @@ The token features are embedded, summed with speaker and style embeddings, and p
 a six-layer Conformer \cite{gulati2020conformer} ($d=256$, four heads with rotary position
 embeddings \cite{su2024roformer}, convolution kernel 15). A linear layer gives a per-token
 mean $\mu$ in mel space. During training MAS \cite{kim2020glowtts} finds the most likely
-monotonic alignment of mel frames to tokens under a unit-variance Gaussian centred on $\mu$,
+monotonic alignment of mel frames to tokens under a unit-variance Gaussian centered on $\mu$,
 and a duration predictor learns the aligned log durations without passing gradients back into
 the encoder. No external aligner or lexicon is used.
 
@@ -315,7 +315,7 @@ classifies each syllable into one of $K=2$ tone classes, trained on labels from 
 lexicon of Section~\ref{sec:tone} where a word has one; its embedding conditions the contour
 model. The contours of all syllables of an utterance are generated together by conditional
 flow matching (a three-layer transformer with adaptive LayerNorm, ten Euler steps), which
-samples a plausible contour rather than the flat average a regression would give. The contour
+draws one plausible contour where a regression would give the flat average of all of them. The contour
 is rendered to frames by linear interpolation, embedded and added to the decoder's
 conditioning. In training the decoder sees the recorded contour in the same form, so its
 inputs at training and synthesis match. Any tone label can be overridden at synthesis.
@@ -361,14 +361,14 @@ The training loss is
 \end{equation}
 the token and syllable duration errors, the Gaussian prior likelihood under $\mu$, the decoder's
 flow-matching loss, the gap-class cross-entropy, the contour flow-matching loss and the tone
-cross-entropy on labelled syllables. We train for 150,000 steps on one A100 GPU in bfloat16
+cross-entropy on labeled syllables. We train for 150,000 steps on one A100 GPU in bfloat16
 with AdamW \cite{loshchilov2019adamw} (peak learning rate $2\times10^{-4}$, 2,000 warm-up
 steps, cosine decay to 10\%), batches of 32,000 mel frames (about 340\,s of audio) and an
 exponential moving average of the weights (0.9999).
 
 Three settings are fixed after training on validation sentences, in minutes and without
-retraining. A duration scale corrects the bias of regressing log durations, which predicts a
-geometric rather than an arithmetic mean. Offsets on the break logits make each gap class as
+retraining. A duration scale corrects the bias of regressing log durations, whose prediction is a
+geometric mean and so falls short of the arithmetic mean. Offsets on the break logits make each gap class as
 frequent as in the recordings, since taking the most likely class at every space gives too few
 pauses. Finally, the sampling temperature and guidance strength are chosen on 40 validation
 sentences by the character error rate of a speech recognizer, and a setting with a slightly
@@ -412,7 +412,7 @@ halves whose group identities are shuffled. This is repeated over eight splits.
 
 \emph{Naming and labeling.} With $K=2$, the class whose contours start higher and fall more is
 named FALL and the other LEVEL, following ManiTo \cite{devi2021manito}. Every occurrence of a
-labelled word receives its class.
+labeled word receives its class.
 
 \begin{table}[t]
 \centering
@@ -426,7 +426,7 @@ chosen clustering & $k$-means, $K=2$ \\
 split-half \kappav{} (8 splits) & $0.548\pm0.005$ \\
 split-half \kappav{}, shuffled groups & $-0.003$ \\
 words in the lexicon & 4,900 \\
-syllables labelled: training / test transcripts & 59\% / 58\% \\
+syllables labeled: training / test transcripts & 59\% / 58\% \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -435,7 +435,7 @@ syllables labelled: training / test transcripts & 59\% / 58\% \\
 \centering
 \includegraphics[width=\columnwidth]{figs/tone_contours.pdf}
 \caption{Mean rhyme contours of the two discovered classes (voiced syllables of neutral
-styles, after removing each phrase's declination), with the share of labelled syllables.}
+styles, after removing each phrase's declination), with the share of labeled syllables.}
 \label{fig:contours}
 \end{figure}
 
@@ -443,12 +443,12 @@ Table~\ref{tab:tone} summarizes the result. Every candidate clustering reproduce
 halves (\kappav{} between 0.41 and 0.55), while shuffled halves stayed within $\pm0.01$ of
 zero. An earlier attempt that clustered single syllables found a level and a falling class,
 but its labels were no more consistent across repeated words than shuffled labels (0.846
-against 0.863): tone in connected speech became visible only once occurrences were pooled by
-word. The alignment guides of Section~\ref{sec:model} also matter here; on the 3.7-hour slice
+against 0.863). Tone in connected speech became visible only once occurrences were pooled by
+word. The alignment costs of Section~\ref{sec:model} helped here as well; on the 3.7-hour slice
 they raised the number of usable groups from 640 to 999 and the split-half \kappav{} from 0.45
 to 0.48.
 
-Fig.~\ref{fig:contours} shows the two classes. LEVEL (56\% of labelled syllables) lies below
+Fig.~\ref{fig:contours} shows the two classes. LEVEL (56\% of labeled syllables) lies below
 the speaker's mean and declines gently; FALL (44\%) starts about 1.2 semitones higher, stays
 high and drops 0.5 semitones within the rhyme. This is the pattern ManiTo describes for
 isolated words, where the falling tone starts higher, stays high and then falls steeply,
@@ -457,10 +457,10 @@ in ManiTo the two tones start 6.6 (male) and 3.2 (female) semitones apart. Conne
 speech reduces tonal excursions, and part of a fall may continue into the next syllable.
 
 ManiTo's minimal pairs are homographs, so a lexicon of spellings can only follow the word that
-dominates the corpus. The spelling \mm{ꯃꯤ} is labelled FALL, the tone of ``man'', which is
+dominates the corpus. The spelling \mm{ꯃꯤ} is labeled FALL, the tone of ``man'', which is
 very likely its dominant reading, and the syllable is FALL in four of the five frequent words
 that contain it (for example \mm{ꯃꯤꯑꯣꯏ} ``person'' and \mm{ꯃꯤꯌꯥꯝ} ``people''). The
-spelling \mm{ꯆꯥ}, most likely ``tea'' in this corpus, is labelled LEVEL, the tone of
+spelling \mm{ꯆꯥ}, most likely ``tea'' in this corpus, is labeled LEVEL, the tone of
 ``tea''. Because Manipuri is agglutinative we also checked whether a root
 keeps its class when suffixes follow. Over 3,786 root and suffixed-word pairs in the lexicon,
 the root's syllables agree in 67.5\% of 5,271 comparisons against 52.3\% by chance
@@ -496,7 +496,7 @@ frontend sends every word outside its pronunciation dictionary through a parser 
 not install, and we found no released model of the Meitei Mayek system of Irengbam et al.
 \cite{irengbam2025meitei}.
 
-Several conditions favour one system or another and should be kept in mind. Indic
+Several conditions favor one system or another. Indic
 Parler-TTS was trained on data that includes Rasa, possibly these very sentences. OmniVoice
 hears the target speaker before each sentence, whereas MeiteiLon TTS learned the same speakers
 in training. FastPitch speaks different voices from the recordings, which the pitch measure
@@ -512,7 +512,7 @@ Naturalness is predicted by UTMOS \cite{saeki2022utmos} and audio quality by DNS
 (overall) \cite{reddy2022dnsmos}. For pitch, synthesis and recording of the same sentence are
 aligned by dynamic time warping on MFCCs; on frames voiced in both, $\log F_0$ with each
 contour's mean removed is compared by correlation and by root-mean-square error in cents.
-Removing the mean makes the measure insensitive to voice and key, so it scores the shape of the
+Removing the mean makes the measure insensitive to the speaker's voice and pitch range, so it scores the shape of the
 melody, which is what carries tone and intonation. The recordings and their resynthesis
 through the vocoder are scored as references. Every system is scored by the same code.
 
@@ -550,9 +550,8 @@ for its lowest recognition error, at step 50k.
 MeiteiLon TTS has the lowest error rates of all systems: a CER of 4.5\% against 9.6\% for
 OmniVoice, 12.4\% for FastPitch and 18.1\% for Parler-TTS, and a WER of 22.8\% against 25.4\%,
 30.7\% and 43.4\%. The recognizer even makes slightly fewer errors on it than on the recordings
-(4.9\% and 24.0\%). This should not be read as more natural speech: careful, evenly paced
-synthetic speech can be easier for a recognizer than a real speaker. The gap in melody is
-larger. The pitch contours of MeiteiLon TTS correlate 0.674 with the speaker's on the same
+(4.9\% and 24.0\%), which says little about naturalness, since evenly paced synthetic speech
+is often easier to recognize than a real speaker. The gap in melody is larger. The pitch contours of MeiteiLon TTS correlate 0.674 with the speaker's on the same
 sentence, against 0.447 for OmniVoice and 0.359 and 0.306 for the AI4Bharat systems, and they
 are 85 cents closer than OmniVoice's in RMSE. The resynthesis row confirms the measure, as the
 same melody through the vocoder scores 0.994.
@@ -574,7 +573,7 @@ and recorded contour with a logistic regression trained on the discovered classe
 synthesized syllable falls into the same class as the recorded one in 79.5\% of cases. The
 recordings resynthesized through the vocoder reach 98.6\%, the ceiling of this measure.
 
-Tone labels help most where the model can learn them. In a controlled comparison of two
+The text BERT helps the tone head, but only for words it has seen. In a controlled comparison of two
 aligner-sized models trained for 10,000 steps on the full corpus with the same seed, adding the
 text BERT halved the tone head's validation loss (0.051 against 0.121) and raised the share of
 syllables for which the tone head picks the lexicon's class from 96.9\% to 99.0\%; the
@@ -672,7 +671,7 @@ end and the duration loss until about step 70k, but the heads that predict from 
 speaker happened to do in a particular recording overfit: the pause head was best at step 10k,
 the contour flow at 14k and the tone head at 36k, after which their validation losses rose
 while their training losses kept falling. With 22,000 recordings seen 330 times each, they
-memorized the recordings rather than the rule.
+began to memorize individual recordings.
 
 These heads can be repaired without a new run. The break head reads detached encoder states,
 and the prosody module reaches the decoder only through the contour it predicts, a kind of
@@ -723,10 +722,10 @@ match the published shapes of the two tones, but a native speaker's review of th
 remains the real test. The lexicon labels 58\% of the syllables of the test sentences;
 homographs receive the class of their dominant reading; and the tone of a word not in the
 lexicon cannot be predicted from its spelling, so its tone is left to the model's guess. Wider
-coverage needs more labelled speech or a lexicon such as ManiTo's \cite{devi2021manito}.
+coverage needs more labeled speech or a lexicon such as ManiTo's \cite{devi2021manito}.
 
 The model speaks two voices, both from one corpus. Ablations of individual components were run
-on smaller models or synthetic data rather than at full scale, and the vocoder has not been
+only on smaller models or on synthetic data, and the vocoder has not been
 fine-tuned on the model's own spectrograms, which is the next step for naturalness.
 
 \section{Conclusion}
