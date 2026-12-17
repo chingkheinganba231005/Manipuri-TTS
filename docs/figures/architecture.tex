@@ -1,0 +1,100 @@
+% MeiteiLon TTS architecture figure (README). Build:
+%   cd docs/figures && xelatex architecture.tex
+%   pdftoppm -png -r 220 -singlefile architecture.pdf ../architecture
+%   pdftocairo -svg architecture.pdf ../architecture.svg
+\documentclass[border=6pt]{standalone}
+\usepackage{fontspec}
+\usepackage{amsmath}
+\usepackage{unicode-math}
+\setmainfont{TeX Gyre Heros}
+\setmathfont{TeX Gyre Termes Math}
+\newfontfamily\mayek{NotoSansMeeteiMayek-Regular.ttf}[Path=../../paper/fonts/]
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds}
+
+\definecolor{enc}{HTML}{E6EEF8}
+\definecolor{pro}{HTML}{FCEEDC}
+\definecolor{dec}{HTML}{E4F2E6}
+\definecolor{voc}{HTML}{EFEFEF}
+\definecolor{ink}{HTML}{2B2B2B}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily\small, ink,
+  >={Stealth[length=2.2mm,width=1.6mm]},
+  blk/.style={draw=ink, line width=0.55pt, rounded corners=2pt, align=center,
+              minimum height=11mm, inner sep=3pt},
+  pre/.style={blk, dashed, fill=white},
+  lab/.style={font=\sffamily\footnotesize, align=center},
+  sym/.style={font=\small},
+  arr/.style={->, line width=0.6pt},
+  trn/.style={->, line width=0.6pt, densely dotted},
+]
+
+% ---- main path (y = 0) --------------------------------------------------------
+\node (txt) [lab, text width=19mm] at (0,0) {{\mayek ꯃꯅꯤꯄꯨꯔ ꯑꯁꯤ…}\\[1pt] Meitei Mayek};
+\node (par) [blk, fill=enc, text width=17mm] at (31mm,0) {\textbf{Syllable}\\\textbf{parser}};
+\node (enc) [blk, fill=enc, text width=23mm, minimum height=16mm] at (64mm,0)
+  {\textbf{Text encoder}\\[1pt]{\footnotesize Conformer $\times$6}};
+\node (lr) [blk, fill=white, text width=15mm] at (106mm,0) {Length\\regulator};
+\node (decb) [blk, fill=dec, text width=27mm, minimum height=16mm] at (147mm,0)
+  {\textbf{Flow-matching}\\\textbf{decoder}\\[1pt]{\footnotesize ConvNeXt $\times$10, CFG}};
+\node (voc) [blk, fill=voc, text width=20mm] at (188mm,0) {\textbf{BigVGAN-v2}\\{\footnotesize vocoder}};
+
+% waveform
+\coordinate (w0) at ($(voc.east)+(6mm,0)$);
+\draw[line width=0.6pt] (w0)
+  \foreach \a in {1.0,2.6,1.6,3.4,2.0,1.2,2.8,0.8} {
+    -- ++(0.55mm,{\a*0.9mm}) -- ++(0.55mm,{-2*\a*0.9mm}) -- ++(0.55mm,{\a*0.9mm})
+  };
+\node[lab] at ($(w0)+(7mm,-6mm)$) {speech};
+
+% ---- above: text BERT, tone lexicon, syllable prosody ------------------------
+\node (bert) [pre, text width=28mm] at (64mm,25mm) {\textbf{MeiteiLon-BERT}\\{\footnotesize pretrained, frozen}};
+\node (pros) [blk, fill=pro, text width=36mm, minimum height=16mm] at (131mm,27mm)
+  {\textbf{Syllable prosody}\\[1pt]{\footnotesize tone head (LEVEL / FALL)}\\{\footnotesize flow over rhyme $\log F_0$}};
+\node (lex) [pre, text width=24mm] at (95mm,27mm) {\textbf{Tone lexicon}\\{\footnotesize discovered}};
+
+% ---- below: phrasing and durations, alignment ---------------------------------
+\node (dur) [blk, fill=enc, text width=33mm] at (85mm,-24mm)
+  {\textbf{Phrasing \& duration}\\{\footnotesize gap: none / short / long}};
+\node (mas) [blk, fill=white, text width=30mm] at (127mm,-24mm)
+  {\textbf{MAS}\\{\footnotesize pause \& voicing costs}};
+\node (mel) [lab] at (167mm,-24mm) {target mel $y$};
+\node (spk) [lab] at (48mm,-17mm) {speaker, style};
+\node (noise) [lab] at (155mm,-14mm) {$x_0\sim\mathcal{N}(0,I)$};
+
+% ---- arrows ----------------------------------------------------------------
+\draw[arr] (txt) -- (par);
+\draw[arr] (par) -- node[sym, above] {$t$} (enc);
+\draw[arr] (enc) -- node[sym, above, pos=0.35] {$h,\mu$} (lr);
+\draw[arr] (lr) -- node[sym, above, pos=0.22] {$\tilde h,\tilde\mu$} (decb);
+\draw[arr] (decb) -- node[sym, above] {$\hat y$} (voc);
+\draw[arr] (bert) -- (enc);
+\draw[arr] (spk.north) |- ([yshift=-4mm]enc.west);
+\draw[arr] (lex) -- (pros);
+\draw[arr] (noise) -- (noise |- decb.south);
+% encoder states down to the duration predictor, durations up to the regulator
+\coordinate (b1) at (85mm,0);
+\fill (b1) circle (0.7pt);
+\draw[arr] (b1) -- (dur);
+\draw[arr] ($(dur.east)+(0,2.5mm)$) -| node[sym, right, pos=0.75] {$d$} (lr.south);
+% expanded states to the prosody module, pitch embedding to the decoder
+\coordinate (b2) at (126mm,0);
+\fill (b2) circle (0.7pt);
+\draw[arr] (b2) -- (b2 |- pros.south);
+\draw[arr] (decb.north |- pros.south) -- node[sym, right] {$e_{F_0}$} (decb.north);
+% training only
+\draw[trn] (mel) -- (mas);
+\draw[trn] ($(mas.west)+(0,-2.5mm)$) -- node[sym, below] {$d^\ast$} ($(dur.east)+(0,-2.5mm)$);
+
+% ---- legend ----------------------------------------------------------------
+\node (lg) [lab, anchor=west, align=left] at ($(txt.west |- mas.south)+(0,-8mm)$) {%
+  \tikz[baseline=-0.6ex]\draw[line width=0.55pt, rounded corners=1pt, fill=enc] (0,-1.2mm) rectangle (5mm,1.2mm);~trained jointly
+  \quad
+  \tikz[baseline=-0.6ex]\draw[line width=0.55pt, rounded corners=1pt, dashed] (0,-1.2mm) rectangle (5mm,1.2mm);~built before training, fixed
+  \quad
+  \tikz[baseline=-0.6ex]\draw[trn] (0,0) -- (7mm,0);~training only};
+
+\end{tikzpicture}
+\end{document}

@@ -1,4 +1,4 @@
-"""The benchmark tables in README.md, docs/ARCHITECTURE.md and benchmark/README.md must match
+"""The benchmark tables in README.md, docs/DETAILS.md, docs/ARCHITECTURE.md and benchmark/README.md must match
 benchmark/results.json."""
 import json
 import re
@@ -50,7 +50,8 @@ def _tables(path: Path):
 def test_benchmark_tables_match_results():
     results = json.loads((ROOT / "benchmark" / "results.json").read_text(encoding="utf-8"))
     checked = 0
-    for doc in (ROOT / "README.md", ROOT / "docs" / "ARCHITECTURE.md", ROOT / "benchmark" / "README.md"):
+    for doc in (ROOT / "README.md", ROOT / "docs" / "DETAILS.md", ROOT / "docs" / "ARCHITECTURE.md",
+                ROOT / "benchmark" / "README.md"):
         for cells in _tables(doc):
             if not re.fullmatch(r"[\d.]+", cells[1]):     # a row still marked as running
                 continue
