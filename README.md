@@ -125,7 +125,7 @@ speaker, from every style, each 4 to 20 words long. The same code scores every s
 
 | system | CER ↓ | WER ↓ | UTMOS ↑ | DNSMOS ↑ | pitch corr ↑ | pitch RMSE (cents) ↓ |
 |---|---|---|---|---|---|---|
-| recordings (the ceiling) | 0.049 | 0.240 | 3.81 | 3.25 | | |
+| recordings (real speech) | 0.049 | 0.240 | 3.81 | 3.25 | | |
 | recordings through our vocoder | 0.050 | 0.249 | 3.80 | 3.25 | 0.994 | 24 |
 | AI4Bharat Indic-TTS FastPitch (Bengali script) | 0.124 | 0.307 | 2.38 | 3.08 | 0.359 | 324 |
 | AI4Bharat Indic Parler-TTS | 0.181 | 0.434 | 2.87 | 3.21 | 0.306 | 344 |
